@@ -147,7 +147,7 @@ export async function fetchCategories() {
       categoryApi.listCategories({ limit: 100 })
     )
     .catch(swallow({ category: [] }));
-  return normalizeCategoryList(data.category);
+  return normalizeCategoryList(data.category).filter((c) => c.isActive !== false);
 }
 
 export async function fetchSubcategories(categoryId) {

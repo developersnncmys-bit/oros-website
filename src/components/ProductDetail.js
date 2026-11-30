@@ -93,7 +93,18 @@ export default function ProductDetail({ product: p }) {
       const name = f.colorFamily?.name || "Unclassified";
       if (!map.has(key)) map.set(key, { key, name });
     });
-    return [...map.values()];
+    // Business ordering: Pure, Radiant, Special first; unknown families
+    // keep their encounter order after; Unclassified sinks to the end.
+    const PRIORITY = ["pure", "radiant", "special"];
+    const rank = (name) => {
+      if (name === "Unclassified") return Number.POSITIVE_INFINITY;
+      const i = PRIORITY.indexOf(name.trim().toLowerCase());
+      return i === -1 ? PRIORITY.length : i;
+    };
+    return [...map.values()]
+      .map((f, i) => ({ f, i }))
+      .sort((a, b) => rank(a.f.name) - rank(b.f.name) || a.i - b.i)
+      .map(({ f }) => f);
   }, [filamentsInBase]);
 
   // Colors from every filament record that matches base + family, each
@@ -1219,6 +1230,11 @@ export default function ProductDetail({ product: p }) {
                                 </span>
                               )}
                             </span>
+                            {c.priceDelta > 0 && (
+                              <span className="text-xs font-semibold opacity-70">
+                                +{formatINR(c.priceDelta)}
+                              </span>
+                            )}
                             {oos && (
                               <span className="text-[10px] font-extrabold uppercase tracking-wider text-flame">
                                 Out of stock
@@ -1296,6 +1312,11 @@ export default function ProductDetail({ product: p }) {
                               </span>
                             )}
                           </span>
+                          {c.priceDelta > 0 && (
+                            <span className="text-xs font-semibold opacity-70">
+                              +{formatINR(c.priceDelta)}
+                            </span>
+                          )}
                           {isPrimary && (
                             <span className="text-[10px] font-extrabold uppercase tracking-wider text-ink-4">
                               Primary
