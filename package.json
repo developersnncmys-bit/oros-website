@@ -22,5 +22,8 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "tailwindcss": "^4"
+  },
+  "overrides": {
+    "magic-string": "0.30.17"
   }
 }
