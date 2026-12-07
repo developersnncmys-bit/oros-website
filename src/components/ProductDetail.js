@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -29,54 +30,45 @@ import { uploadPersonalisationLogo } from "@/api/personalisation.api";
 import { useCartStore, useInCart } from "@/store/cartStore";
 import { formatINR, colorHex, unitPriceFor } from "@/lib/format";
 
-// at this quantity the PDP nudges the customer into the bulk-quote flow
 const BULK_THRESHOLD = 25;
+
+// Supports both raw colour IDs and populated colour objects.
+const getComboColorId = (value) =>
+  String(value?._id ?? value?.id ?? value ?? "");
 
 export default function ProductDetail({ product: p }) {
   const router = useRouter();
   const add = useCartStore((s) => s.add);
   const openDrawer = useCartStore((s) => s.openDrawer);
 
-  // one selected value per option, keyed by option name. Nothing is
-  // pre-selected — if a product has variants the customer must pick each
-  // one so the cart line records the exact variant they wanted.
   const [selected, setSelected] = useState({});
 
-  // Filament → color family → color is a three-step picker. The cart
-  // still records a single Filament record, which we resolve from the
-  // picked color (each color belongs to exactly one filament).
-  //
-  // `selectedFamilyKey` is a family id, or "__none__" when the matching
-  // filaments have no color family assigned yet (legacy data). All three
-  // selections must be made for the product to be addable to cart.
   const [selectedBaseType, setSelectedBaseType] = useState("");
   const [selectedFamilyKey, setSelectedFamilyKey] = useState("");
   const [selectedColorId, setSelectedColorId] = useState("");
 
-  // Only consulted when p.allowDualColor is true. "SINGLE" keeps the flow
-  // identical to today; "DUAL" reveals a Secondary color picker and makes
-  // both the Primary + Secondary selection required before Add-to-cart.
   const [colorMode, setColorMode] = useState("SINGLE");
-  const [selectedSecondaryColorId, setSelectedSecondaryColorId] = useState("");
+  const [selectedSecondaryColorId, setSelectedSecondaryColorId] =
+    useState("");
 
   const filamentsList = p.filaments || [];
   const hasFilaments = filamentsList.length > 0;
 
-  // Preferred display order for the common base filaments; anything not
-  // listed drops to the end alphabetically. Avoids alphabetical sort putting
-  // ABS/ASA ahead of PLA, which doesn't match how customers think about
-  // filament tiers.
   const BASE_ORDER = ["PLA", "PETG", "ABS", "ASA"];
+
   const baseTypes = useMemo(() => {
     const unique = [
       ...new Set(filamentsList.map((f) => f.type).filter(Boolean)),
     ];
+
     return unique.sort((a, b) => {
       const ai = BASE_ORDER.indexOf(a);
       const bi = BASE_ORDER.indexOf(b);
+
       if (ai === -1 && bi === -1) return a.localeCompare(b);
       if (ai === -1) return 1;
       if (bi === -1) return -1;
+
       return ai - bi;
     });
   }, [filamentsList]);
@@ -88,30 +80,35 @@ export default function ProductDetail({ product: p }) {
 
   const familiesInBase = useMemo(() => {
     const map = new Map();
+
     filamentsInBase.forEach((f) => {
       const key = f.colorFamily?.id || "__none__";
       const name = f.colorFamily?.name || "Unclassified";
+
       if (!map.has(key)) map.set(key, { key, name });
     });
-    // Business ordering: Pure, Radiant, Special first; unknown families
-    // keep their encounter order after; Unclassified sinks to the end.
+
     const PRIORITY = ["pure", "radiant", "special"];
+
     const rank = (name) => {
       if (name === "Unclassified") return Number.POSITIVE_INFINITY;
+
       const i = PRIORITY.indexOf(name.trim().toLowerCase());
+
       return i === -1 ? PRIORITY.length : i;
     };
+
     return [...map.values()]
       .map((f, i) => ({ f, i }))
       .sort((a, b) => rank(a.f.name) - rank(b.f.name) || a.i - b.i)
       .map(({ f }) => f);
   }, [filamentsInBase]);
 
-  // Colors from every filament record that matches base + family, each
-  // tagged with its parent filament so the cart knows the exact variant.
   const colorsInFamily = useMemo(() => {
     if (!selectedBaseType || !selectedFamilyKey) return [];
+
     const list = [];
+
     filamentsInBase
       .filter(
         (f) => (f.colorFamily?.id || "__none__") === selectedFamilyKey
@@ -128,6 +125,7 @@ export default function ProductDetail({ product: p }) {
           });
         });
       });
+
     return list;
   }, [filamentsInBase, selectedBaseType, selectedFamilyKey]);
 
@@ -137,6 +135,7 @@ export default function ProductDetail({ product: p }) {
   );
 
   const dualMode = p.allowDualColor && colorMode === "DUAL";
+
   const selectedSecondaryColor = useMemo(
     () =>
       dualMode
@@ -145,35 +144,96 @@ export default function ProductDetail({ product: p }) {
     [dualMode, colorsInFamily, selectedSecondaryColorId]
   );
 
-  // Admin-defined whitelist of {primary, secondary} FilamentColor id pairs.
-  // When empty, every colour / pair is allowed (back-compat). Pairs are
-  // directional — a colour saved as Primary in admin only appears in the
-  // Primary picker here, and the Secondary picker is scoped to secondaries
-  // paired with the chosen Primary.
+  // Admin-defined whitelist:
+  // {
+  //   primaryPartName,
+  //   primary,
+  //   secondaryPartName,
+  //   secondary
+  // }
   const combosList = p.allowedColorCombos || [];
+
+  useEffect(() => {
+  console.log("FULL PRODUCT:", p);
+
+  console.log(
+    "ALLOWED COLOR COMBOS:",
+    JSON.stringify(p.allowedColorCombos, null, 2)
+  );
+
+  console.table(p.allowedColorCombos || []);
+}, [p]);
+
   const hasCombos = combosList.length > 0;
 
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    console.log("ProductDetail allowedColorCombos:", p.allowedColorCombos);
+  }, [p.allowedColorCombos]);
+
+
+  // Normalize IDs so both raw IDs and populated MongoDB objects work.
   const allowedPrimaryIds = useMemo(() => {
     if (!hasCombos) return null;
-    return new Set(combosList.map((pair) => pair.primary));
+
+    return new Set(
+      combosList.map((pair) => getComboColorId(pair.primary))
+    );
   }, [combosList, hasCombos]);
 
   const allowedSecondaryIds = useMemo(() => {
     if (!hasCombos || !selectedColorId) return null;
+
     const set = new Set();
+
     combosList.forEach((pair) => {
-      if (pair.primary === selectedColorId) set.add(pair.secondary);
+      if (getComboColorId(pair.primary) === String(selectedColorId)) {
+        set.add(getComboColorId(pair.secondary));
+      }
     });
+
     return set;
   }, [combosList, hasCombos, selectedColorId]);
 
-  // In Single-colour mode the picker shows every colour in the family;
-  // the admin whitelist only kicks in once the customer picks Two colours
-  // so that single-colour buyers aren't restricted by a dual-colour setup.
+  // Read part names directly from the product's allowed colour combinations.
+  const matchingPrimaryCombos = useMemo(() => {
+    if (!dualMode) return [];
+    return selectedColorId
+      ? combosList.filter(
+          (combo) => getComboColorId(combo.primary) === String(selectedColorId)
+        )
+      : combosList;
+  }, [combosList, dualMode, selectedColorId]);
+
+  const selectedColorCombo = useMemo(() => {
+    if (!dualMode || !selectedColorId || !selectedSecondaryColorId) return null;
+    return matchingPrimaryCombos.find(
+      (combo) => getComboColorId(combo.secondary) === String(selectedSecondaryColorId)
+    ) || null;
+  }, [dualMode, selectedColorId, selectedSecondaryColorId, matchingPrimaryCombos]);
+
+  // Before a colour is chosen, show a part name only if all candidate
+  // combinations agree. Once both colours are chosen, use the exact pair.
+  const getSharedPartName = (key) => {
+    if (!matchingPrimaryCombos.length) return "";
+    const name = matchingPrimaryCombos[0]?.[key]?.trim() || "";
+    return matchingPrimaryCombos.every((combo) => (combo[key]?.trim() || "") === name)
+      ? name : "";
+  };
+
+  const primaryPartName = dualMode
+    ? (selectedColorCombo ? selectedColorCombo.primaryPartName || "" : getSharedPartName("primaryPartName"))
+    : "";
+  const secondaryPartName = dualMode
+    ? (selectedColorCombo ? selectedColorCombo.secondaryPartName || "" : getSharedPartName("secondaryPartName"))
+    : "";
+
   const primaryColorChoices = useMemo(
     () =>
       dualMode && allowedPrimaryIds
-        ? colorsInFamily.filter((c) => allowedPrimaryIds.has(c.id))
+        ? colorsInFamily.filter((c) =>
+            allowedPrimaryIds.has(String(c.id))
+          )
         : colorsInFamily,
     [colorsInFamily, allowedPrimaryIds, dualMode]
   );
@@ -181,13 +241,16 @@ export default function ProductDetail({ product: p }) {
   const secondaryColorChoices = useMemo(
     () =>
       allowedSecondaryIds
-        ? colorsInFamily.filter((c) => allowedSecondaryIds.has(c.id))
+        ? colorsInFamily.filter((c) =>
+            allowedSecondaryIds.has(String(c.id))
+          )
         : colorsInFamily,
     [colorsInFamily, allowedSecondaryIds]
   );
 
   const selectedFilament = useMemo(() => {
     if (!selectedColor) return null;
+
     return (
       filamentsList.find((f) => f.id === selectedColor.filamentId) || null
     );
@@ -204,41 +267,32 @@ export default function ProductDetail({ product: p }) {
   const [optError, setOptError] = useState("");
   const art = useRef(null);
 
-  // Personalisation (only used when p.isCustomisable). Both fields are
-  // optional — the admin flagged the product as customisable, but the
-  // customer may still want it plain.
   const [customText, setCustomText] = useState("");
   const [logoFile, setLogoFile] = useState(null);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
 
-  // Only THUMB_WINDOW thumbnails are shown at once; the rest are reached
-  // via the up/down (down to left/right on mobile) buttons that straddle
-  // the thumbnail strip when there are more images than fit.
   const THUMB_WINDOW = 5;
   const [thumbStart, setThumbStart] = useState(0);
 
-  // image zoom: hover (desktop) pans a magnified view that tracks the cursor;
-  // the pinned flag lets touch devices tap-to-lock the zoom and tap again to
-  // release. scale is cycled through ZOOM_LEVELS by the + / − buttons.
   const ZOOM_LEVELS = [1, 1.75, 2.5, 3.5];
   const [zoomPos, setZoomPos] = useState({ x: 50, y: 50 });
   const [zoomHover, setZoomHover] = useState(false);
   const [zoomPinned, setZoomPinned] = useState(false);
-  const [zoomStep, setZoomStep] = useState(2); // index into ZOOM_LEVELS → 2.5x
+  const [zoomStep, setZoomStep] = useState(2);
 
-  // gallery = every product image, then every product video. A video slide
-  // plays inline; its thumbnail is the poster frame with a play badge.
   const slides = useMemo(() => {
     const imgs = (p.images?.length ? p.images : [p.image]).map((url) => ({
       kind: "image",
       url,
     }));
+
     const vids = (p.videos || []).map((v) => ({
       kind: "video",
       url: v.url,
       poster: v.poster || "",
       alt: v.alt || "",
     }));
+
     return [...imgs, ...vids];
   }, [p.images, p.image, p.videos]);
 
@@ -250,47 +304,53 @@ export default function ProductDetail({ product: p }) {
 
   const updateZoomPos = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
-    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+
+    const x = Math.max(
+      0,
+      Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)
+    );
+
+    const y = Math.max(
+      0,
+      Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)
+    );
+
     setZoomPos({ x, y });
   };
 
-  // switching slides or hitting a video should drop any active zoom
   useEffect(() => {
     setZoomHover(false);
     setZoomPinned(false);
   }, [activeSlide]);
 
-  // Keep the thumbnail strip's window scrolled so the active thumbnail is
-  // always visible. Fires when the user uses the main-image arrows (or any
-  // future keyboard / swipe handler) to move past the current window.
   useEffect(() => {
     setThumbStart((start) => {
       if (activeSlide < start) return activeSlide;
+
       if (activeSlide >= start + THUMB_WINDOW) {
         return Math.max(0, activeSlide - THUMB_WINDOW + 1);
       }
+
       return start;
     });
   }, [activeSlide]);
 
-  // Combo whitelists can leave a stale Secondary dangling after the Primary
-  // moves — e.g. picked {A, B}, then switched Primary to C where B isn't a
-  // valid partner. Drop the Secondary silently so the customer re-picks from
-  // the newly-filtered set rather than seeing a disabled stale selection.
   useEffect(() => {
-    if (!dualMode || !allowedSecondaryIds || !selectedSecondaryColorId) return;
-    if (!allowedSecondaryIds.has(selectedSecondaryColorId)) {
+    if (!dualMode || !allowedSecondaryIds || !selectedSecondaryColorId) {
+      return;
+    }
+
+    if (!allowedSecondaryIds.has(String(selectedSecondaryColorId))) {
       setSelectedSecondaryColorId("");
     }
   }, [dualMode, allowedSecondaryIds, selectedSecondaryColorId]);
 
-  // When the admin's whitelist leaves only one valid Secondary for the
-  // chosen Primary, there is nothing to pick — auto-select it so the
-  // customer isn't asked to click the single remaining swatch.
   useEffect(() => {
     if (!dualMode || !selectedColorId || selectedSecondaryColorId) return;
-    if (secondaryColorChoices.length === 1) {
+
+    if (secondaryColorChoices.length === 1 &&
+        secondaryColorChoices[0].stock > 0 &&
+        secondaryColorChoices[0].id !== selectedColorId) {
       setSelectedSecondaryColorId(secondaryColorChoices[0].id);
     }
   }, [
@@ -300,20 +360,19 @@ export default function ProductDetail({ product: p }) {
     secondaryColorChoices,
   ]);
 
-  // ── Track dwell time on this PDP ──
-  // Clock starts on mount; the elapsed seconds are reported once, on
-  // route-change (effect cleanup) or when the tab/window goes away
-  // (pagehide). The `reported` guard keeps those two paths from
-  // double-counting the same visit.
   useEffect(() => {
     const productId = p.id || p._id;
+
     if (!productId) return;
 
     const startedAt = Date.now();
     let reported = false;
+
     const report = () => {
       if (reported) return;
+
       reported = true;
+
       trackProductView({
         productId,
         duration: (Date.now() - startedAt) / 1000,
@@ -321,49 +380,48 @@ export default function ProductDetail({ product: p }) {
     };
 
     window.addEventListener("pagehide", report);
+
     return () => {
       window.removeEventListener("pagehide", report);
       report();
     };
   }, [p.id, p._id]);
 
-  // the option-value objects the customer has actually picked — these carry
-  // priceDelta / priceMultiplier and drive both the displayed price and the
-  // cart line
-  const chosenValues = useMemo(
-    () => {
-      const fromOptions = (p.options || [])
-        .map((o) => (o.values || []).find((v) => v.value === selected[o.name]))
-        .filter(Boolean);
-      // Filament selection carries its own priceDelta/multiplier; fold it in
-      // the same way option values do so the pricing math stays uniform.
-      if (selectedFilament) {
-        fromOptions.push({
-          priceDelta: selectedFilament.priceDelta,
-          priceMultiplier: selectedFilament.priceMultiplier,
-        });
-      }
-      if (dualMode && p.dualColorSurcharge > 0) {
-        fromOptions.push({ priceDelta: p.dualColorSurcharge, priceMultiplier: 1 });
-      }
-      return fromOptions;
-    },
-    [p.options, p.dualColorSurcharge, selected, selectedFilament, dualMode]
-  );
+  const chosenValues = useMemo(() => {
+    const fromOptions = (p.options || [])
+      .map((o) => (o.values || []).find((v) => v.value === selected[o.name]))
+      .filter(Boolean);
+
+    if (selectedFilament) {
+      fromOptions.push({
+        priceDelta: selectedFilament.priceDelta,
+        priceMultiplier: selectedFilament.priceMultiplier,
+      });
+    }
+
+    if (dualMode && p.dualColorSurcharge > 0) {
+      fromOptions.push({
+        priceDelta: p.dualColorSurcharge,
+        priceMultiplier: 1,
+      });
+    }
+
+    return fromOptions;
+  }, [p.options, p.dualColorSurcharge, selected, selectedFilament, dualMode]);
 
   const unit = useMemo(
     () => unitPriceFor(p, qty, chosenValues),
     [p, qty, chosenValues]
   );
-  // the single-unit price with the same options applied — so "bulk rate"
-  // only lights up when the tier actually discounts, not because an option
-  // surcharge moved the number
+
   const optionedBase = useMemo(
     () => unitPriceFor(p, p.minQty || 1, chosenValues),
     [p, chosenValues]
   );
+
   const tiered = unit < optionedBase;
   const lineTotal = unit * qty;
+
   const off =
     p.compareAt && p.compareAt > unit
       ? Math.round(((p.compareAt - unit) / p.compareAt) * 100)
@@ -375,22 +433,21 @@ export default function ProductDetail({ product: p }) {
       ...(p.bulkTiers || []).map((t) => ({
         ...t,
         price: Math.round(
-          (Number(p.price) || 0) * (1 - (Number(t.discountPercent) || 0) / 100)
+          (Number(p.price) || 0) *
+            (1 - (Number(t.discountPercent) || 0) / 100)
         ),
       })),
     ],
     [p]
   );
+
   const tierIndex = tiers.reduce(
     (best, t, i) => (qty >= t.minQty ? i : best),
     0
   );
+
   const nextTier = tiers[tierIndex + 1];
 
-  // carries the picked variant over to the bulk-quote page — regular
-  // options go through as a single JSON blob, filament picks ride as
-  // their own params so the bulk picker can validate each tier against
-  // the product's filament list before pre-selecting it
   const bulkOptsParam = [
     Object.keys(selected).length
       ? `&options=${encodeURIComponent(JSON.stringify(selected))}`
@@ -406,14 +463,9 @@ export default function ProductDetail({ product: p }) {
       : "",
   ].join("");
 
-  // Bulk flow accepts missing variant options — the desk resolves them
-  // during the quote, so we never block navigation here.
   const optionsRef = useRef(null);
-
-  // Each required Section registers itself here under its missingOption()
-  // name so Add-to-cart can scroll straight to the first missing one
-  // instead of landing at the top of the options block.
   const sectionRefs = useRef({});
+
   const registerSection = (key) => (el) => {
     if (el) sectionRefs.current[key] = el;
     else delete sectionRefs.current[key];
@@ -422,6 +474,7 @@ export default function ProductDetail({ product: p }) {
   const selectedOptions = () => {
     const list = (p.options || []).map((o) => {
       const v = (o.values || []).find((x) => x.value === selected[o.name]);
+
       return {
         name: o.name,
         value: selected[o.name],
@@ -430,8 +483,7 @@ export default function ProductDetail({ product: p }) {
           v?.priceMultiplier != null ? Number(v.priceMultiplier) : 1,
       };
     });
-    // Filament + color ride on the same options array so the cart's
-    // existing variant-key logic treats them as part of the identity.
+
     if (selectedFilament) {
       list.push({
         name: "Filament",
@@ -440,6 +492,7 @@ export default function ProductDetail({ product: p }) {
         priceMultiplier: selectedFilament.priceMultiplier,
       });
     }
+
     if (selectedColor) {
       list.push({
         name: dualMode ? "Primary Color" : "Color",
@@ -448,6 +501,7 @@ export default function ProductDetail({ product: p }) {
         priceMultiplier: 1,
       });
     }
+
     if (dualMode && selectedSecondaryColor) {
       list.push({
         name: "Secondary Color",
@@ -456,59 +510,62 @@ export default function ProductDetail({ product: p }) {
         priceMultiplier: 1,
       });
     }
+
     return list;
   };
 
-  // every option must be chosen — a variant product can't go in the cart
-  // until we know which variant it is. Filament + color follow the same rule
-  // when the product supports filaments.
   const missingOption = () => {
     const miss = (p.options || []).find((o) => !selected[o.name]);
+
     if (miss) return miss;
     if (hasFilaments && !selectedBaseType) return { name: "filament" };
     if (hasFilaments && !selectedFamilyKey) return { name: "color family" };
+
     if (hasFilaments && !selectedColorId) {
       return { name: dualMode ? "primary color" : "color" };
     }
+
     if (dualMode && !selectedSecondaryColorId) {
       return { name: "secondary color" };
     }
-    if (
-      dualMode &&
-      selectedSecondaryColorId === selectedColorId
-    ) {
+
+    if (dualMode && selectedSecondaryColorId === selectedColorId) {
       return { name: "a secondary color different from the primary" };
     }
+
     return null;
   };
 
-  // Every unselected required option, used to build a single friendly
-  // message like "Size and Filament" rather than reporting them one at a time.
   const missingOptionList = () => {
     const list = (p.options || [])
       .filter((o) => !selected[o.name])
       .map((o) => o.name);
+
     if (hasFilaments && !selectedBaseType) list.push("filament");
     if (hasFilaments && !selectedFamilyKey) list.push("color family");
+
     if (hasFilaments && !selectedColorId) {
       list.push(dualMode ? "primary color" : "color");
     }
+
     if (dualMode && !selectedSecondaryColorId) {
       list.push("secondary color");
     }
+
     if (dualMode && selectedSecondaryColorId === selectedColorId) {
       list.push("a secondary color different from the primary");
     }
+
     return list;
   };
 
   const joinNaturally = (list) => {
     if (list.length <= 1) return list[0] || "";
     if (list.length === 2) return `${list[0]} and ${list[1]}`;
+
     return `${list.slice(0, -1).join(", ")}, and ${list[list.length - 1]}`;
   };
 
-  // this exact variant is already a cart line — "Add" becomes "Already added"
   const inCart = useInCart(
     p.id || p._id,
     missingOption() ? null : selectedOptions()
@@ -516,34 +573,42 @@ export default function ProductDetail({ product: p }) {
 
   const doAdd = async (thenCheckout = false) => {
     const list = missingOptionList();
+
     if (list.length > 0) {
       setOptError(
         `Kindly select ${joinNaturally(list)} to continue adding to cart`
       );
+
       const first = missingOption();
+
       const target =
         (first && sectionRefs.current[first.name]) || optionsRef.current;
+
       target?.scrollIntoView({ behavior: "smooth", block: "start" });
+
       return false;
     }
+
     setOptError("");
+
     if (inCart) {
-      // same variant again — never stack it; buy-now just carries on
       if (!thenCheckout) openDrawer();
       return true;
     }
 
-    // When the product is customisable, roll the text + optional logo
-    // image into a personalisation object that rides on the cart line.
-    // The logo is uploaded first so only its hosted URL ends up in the DB.
     let personalisation = {};
+
     if (p.isCustomisable) {
       const text = customText.trim();
+
       if (text) personalisation.text = text;
+
       if (logoFile) {
         try {
           setIsUploadingLogo(true);
+
           const res = await uploadPersonalisationLogo(logoFile);
+
           personalisation.logo = {
             url: res?.url,
             publicId: res?.publicId,
@@ -558,11 +623,6 @@ export default function ProductDetail({ product: p }) {
       }
     }
 
-    // cartStore.add() handles auth: a signed-out add is stashed as
-    // pendingAdd and replayed by flushPendingAdd() after login, and a
-    // non-customer add fires oros:require-customer. Returns true only
-    // when the item actually landed in the cart — so buy-now won't
-    // navigate on a pending/blocked add.
     return (
       add(p, {
         options: selectedOptions(),
@@ -570,8 +630,6 @@ export default function ProductDetail({ product: p }) {
         origin: thenCheckout
           ? null
           : art.current?.getBoundingClientRect(),
-        // buy-now heads straight to checkout — no need to flash the cart
-        // drawer open behind it
         openCart: !thenCheckout,
         personalisation,
       }) === true
@@ -599,6 +657,7 @@ export default function ProductDetail({ product: p }) {
         <Link href="/shop" className="hover:text-flame">
           Shop
         </Link>
+
         {p.categoryName && (
           <>
             <CaretRight size={11} />
@@ -610,108 +669,123 @@ export default function ProductDetail({ product: p }) {
             </Link>
           </>
         )}
+
         <CaretRight size={11} />
         <span className="font-semibold text-ink">{p.name}</span>
       </nav>
 
       <div className="mx-auto max-w-[1500px] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,660px)] lg:items-start">
-        {/* ══ LEFT — gallery ══ */}
+        {/* LEFT — gallery */}
         <div className="lg:sticky lg:top-[99px] lg:pl-8">
           <div className="flex flex-col-reverse gap-3 px-5 py-8 lg:flex-row lg:px-0">
-            {/* thumbnails — below the main image on mobile, left of it on
-                desktop. At most THUMB_WINDOW tiles are rendered at a time;
-                the rest are reached with the caret buttons on either end,
-                which show up only when there is somewhere to scroll to. */}
-            {slides.length > 1 && (() => {
-              const canPrev = thumbStart > 0;
-              const canNext = thumbStart + THUMB_WINDOW < slides.length;
-              const visible = slides.slice(
-                thumbStart,
-                thumbStart + THUMB_WINDOW
-              );
-              const showNav = slides.length > THUMB_WINDOW;
-              return (
-                <div className="flex flex-row items-center gap-2 lg:flex-col">
-                  {showNav && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setThumbStart((s) => Math.max(0, s - 1))
-                      }
-                      disabled={!canPrev}
-                      aria-label="Previous thumbnails"
-                      className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line bg-shell text-ink-3 transition-colors hover:border-ink-5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      <CaretLeft size={13} weight="bold" className="lg:hidden" />
-                      <CaretUp
-                        size={13}
-                        weight="bold"
-                        className="hidden lg:block"
-                      />
-                    </button>
-                  )}
+            {slides.length > 1 &&
+              (() => {
+                const canPrev = thumbStart > 0;
+                const canNext = thumbStart + THUMB_WINDOW < slides.length;
 
-                  <div className="flex flex-row gap-2 lg:flex-col">
-                    {visible.map((s, idx) => {
-                      const i = thumbStart + idx;
-                      return (
-                        <button
-                          key={i}
-                          onClick={() => setActiveSlide(i)}
-                          aria-label={
-                            s.kind === "video"
-                              ? `Play video ${i + 1}`
-                              : `View image ${i + 1}`
-                          }
-                          className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border-2 bg-canvas transition-colors ${
-                            i === activeSlide
-                              ? "border-flame"
-                              : "border-line hover:border-ink-5"
-                          }`}
-                        >
-                          <ProductImage
-                            src={s.kind === "video" ? s.poster || p.image : s.url}
-                            alt=""
-                            sizes="64px"
-                            overlay
-                          />
-                          {s.kind === "video" && (
-                            <span className="absolute inset-0 grid place-items-center bg-black/25">
-                              <Play
-                                size={16}
-                                weight="fill"
-                                className="text-white drop-shadow"
-                              />
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
+                const visible = slides.slice(
+                  thumbStart,
+                  thumbStart + THUMB_WINDOW
+                );
+
+                const showNav = slides.length > THUMB_WINDOW;
+
+                return (
+                  <div className="flex flex-row items-center gap-2 lg:flex-col">
+                    {showNav && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setThumbStart((s) => Math.max(0, s - 1))
+                        }
+                        disabled={!canPrev}
+                        aria-label="Previous thumbnails"
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line bg-shell text-ink-3 transition-colors hover:border-ink-5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
+                      >
+                        <CaretLeft
+                          size={13}
+                          weight="bold"
+                          className="lg:hidden"
+                        />
+                        <CaretUp
+                          size={13}
+                          weight="bold"
+                          className="hidden lg:block"
+                        />
+                      </button>
+                    )}
+
+                    <div className="flex flex-row gap-2 lg:flex-col">
+                      {visible.map((s, idx) => {
+                        const i = thumbStart + idx;
+
+                        return (
+                          <button
+                            key={i}
+                            onClick={() => setActiveSlide(i)}
+                            aria-label={
+                              s.kind === "video"
+                                ? `Play video ${i + 1}`
+                                : `View image ${i + 1}`
+                            }
+                            className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border-2 bg-canvas transition-colors ${
+                              i === activeSlide
+                                ? "border-flame"
+                                : "border-line hover:border-ink-5"
+                            }`}
+                          >
+                            <ProductImage
+                              src={
+                                s.kind === "video"
+                                  ? s.poster || p.image
+                                  : s.url
+                              }
+                              alt=""
+                              sizes="64px"
+                              overlay
+                            />
+
+                            {s.kind === "video" && (
+                              <span className="absolute inset-0 grid place-items-center bg-black/25">
+                                <Play
+                                  size={16}
+                                  weight="fill"
+                                  className="text-white drop-shadow"
+                                />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {showNav && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setThumbStart((s) =>
+                            Math.min(slides.length - THUMB_WINDOW, s + 1)
+                          )
+                        }
+                        disabled={!canNext}
+                        aria-label="Next thumbnails"
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line bg-shell text-ink-3 transition-colors hover:border-ink-5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
+                      >
+                        <CaretRight
+                          size={13}
+                          weight="bold"
+                          className="lg:hidden"
+                        />
+                        <CaretDown
+                          size={13}
+                          weight="bold"
+                          className="hidden lg:block"
+                        />
+                      </button>
+                    )}
                   </div>
-
-                  {showNav && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setThumbStart((s) =>
-                          Math.min(slides.length - THUMB_WINDOW, s + 1)
-                        )
-                      }
-                      disabled={!canNext}
-                      aria-label="Next thumbnails"
-                      className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line bg-shell text-ink-3 transition-colors hover:border-ink-5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      <CaretRight size={13} weight="bold" className="lg:hidden" />
-                      <CaretDown
-                        size={13}
-                        weight="bold"
-                        className="hidden lg:block"
-                      />
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
+                );
+              })()}
 
             <div className="relative flex-1 lg:mx-auto lg:max-w-105">
               <div
@@ -721,16 +795,18 @@ export default function ProductDetail({ product: p }) {
                 onMouseMove={canZoom ? updateZoomPos : undefined}
                 onClick={(e) => {
                   if (!canZoom) return;
+
                   updateZoomPos(e);
                   setZoomPinned((p) => !p);
                 }}
                 className={`relative aspect-square w-full overflow-hidden rounded-3xl bg-canvas ${
-                  canZoom ? (zoomPinned ? "cursor-zoom-out" : "cursor-zoom-in") : ""
+                  canZoom
+                    ? zoomPinned
+                      ? "cursor-zoom-out"
+                      : "cursor-zoom-in"
+                    : ""
                 }`}
               >
-                {/* every image slide is mounted and loaded up front, stacked;
-                    a thumbnail click only flips which one is visible, so the
-                    switch is instant instead of waiting on a fresh download */}
                 {slides.some((s) => s.kind !== "video") ? (
                   slides.map((s, i) =>
                     s.kind === "video" ? null : (
@@ -792,6 +868,7 @@ export default function ProductDetail({ product: p }) {
                     </div>
                   )
                 )}
+
                 {active?.kind === "video" && (
                   <video
                     key={active.url}
@@ -804,6 +881,7 @@ export default function ProductDetail({ product: p }) {
                     className="absolute inset-0 z-1 h-full w-full bg-black object-contain"
                   />
                 )}
+
                 {canZoom && (
                   <div className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-full bg-black/60 p-1 backdrop-blur">
                     <button
@@ -818,14 +896,18 @@ export default function ProductDetail({ product: p }) {
                     >
                       <MagnifyingGlassMinus size={14} weight="bold" />
                     </button>
+
                     <span className="min-w-[34px] text-center text-[11px] font-bold text-white">
                       {zoomScale}×
                     </span>
+
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setZoomStep((s) => Math.min(ZOOM_LEVELS.length - 1, s + 1));
+                        setZoomStep((s) =>
+                          Math.min(ZOOM_LEVELS.length - 1, s + 1)
+                        );
                       }}
                       disabled={zoomStep === ZOOM_LEVELS.length - 1}
                       aria-label="Zoom in"
@@ -835,6 +917,7 @@ export default function ProductDetail({ product: p }) {
                     </button>
                   </div>
                 )}
+
                 <div
                   className="pointer-events-none absolute left-4 top-4 flex flex-col gap-2"
                   hidden={active?.kind === "video"}
@@ -844,12 +927,14 @@ export default function ProductDetail({ product: p }) {
                       {off}% off
                     </span>
                   )}
+
                   {p.isCustomisable && (
                     <span className="rounded-full bg-ink px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white">
                       Customisable
                     </span>
                   )}
                 </div>
+
                 <span
                   className="pointer-events-none absolute bottom-4 right-4 flex items-center gap-1.5 rounded-full bg-white/85 px-3 py-1.5 text-[11px] font-bold text-ink backdrop-blur-sm"
                   hidden={active?.kind === "video"}
@@ -872,6 +957,7 @@ export default function ProductDetail({ product: p }) {
                     >
                       <CaretLeft size={16} weight="bold" />
                     </button>
+
                     <button
                       type="button"
                       onClick={(e) => {
@@ -893,22 +979,27 @@ export default function ProductDetail({ product: p }) {
           </div>
         </div>
 
-        {/* ══ RIGHT — configurator ══ */}
+        {/* RIGHT — configurator */}
         <div className="px-5 pb-16 pt-2 lg:px-10 lg:pb-24 lg:pt-10">
           {p.categoryName && (
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-flame">
               {p.categoryName}
             </p>
           )}
+
           <h1 className="mt-2 font-display text-[clamp(1.9rem,3.4vw,2.9rem)] font-extrabold leading-[1.03] tracking-[-0.03em] text-ink">
             {p.name}
           </h1>
+
           {p.blurb && (
-            <p className="mt-3 text-base leading-relaxed text-ink-2">{p.blurb}</p>
+            <p className="mt-3 text-base leading-relaxed text-ink-2">
+              {p.blurb}
+            </p>
           )}
 
           <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-semibold text-ink-3">
             {p.sku && <span>SKU {p.sku}</span>}
+
             {(p.leadTimeDays != null || p.leadTimeLabel) && (
               <>
                 <span className="h-3.5 w-px bg-line" />
@@ -923,20 +1014,23 @@ export default function ProductDetail({ product: p }) {
             )}
           </div>
 
-          {/* ── Price ── */}
+          {/* Price */}
           <div className="mt-7 flex flex-wrap items-baseline gap-3 border-t border-line pt-7">
             <span className="font-display text-[2.75rem] font-extrabold leading-none text-ink">
               {formatINR(unit)}
             </span>
+
             {off > 0 && (
               <span className="text-lg text-ink-4 line-through">
                 {formatINR(p.compareAt)}
               </span>
             )}
+
             <span className="w-full text-xs text-ink-3">
               per unit
               {p.taxRate ? ` · +${p.taxRate}% tax` : " · inclusive of taxes"}
             </span>
+
             {tiered && (
               <span className="w-full text-xs font-semibold text-ink-3">
                 Base price {formatINR(p.price)} · bulk rate shown for {qty}{" "}
@@ -945,8 +1039,9 @@ export default function ProductDetail({ product: p }) {
             )}
           </div>
 
-          {/* ── Options — fully dynamic from the backend ── */}
+          {/* Options */}
           <span ref={optionsRef} className="block scroll-mt-28" />
+
           {optError && (
             <p
               role="alert"
@@ -955,6 +1050,7 @@ export default function ProductDetail({ product: p }) {
               {optError}
             </p>
           )}
+
           {(p.options || []).map((opt, i) => (
             <Section
               key={opt.id || opt.name}
@@ -963,7 +1059,9 @@ export default function ProductDetail({ product: p }) {
               title={
                 <>
                   {opt.name}
-                  <span className="ml-1.5 text-xs font-bold text-flame">*</span>
+                  <span className="ml-1.5 text-xs font-bold text-flame">
+                    *
+                  </span>
                 </>
               }
               value={selected[opt.name] || "Choose one"}
@@ -971,12 +1069,15 @@ export default function ProductDetail({ product: p }) {
               <div className="flex flex-wrap gap-2.5">
                 {(opt.values || []).map((v) => {
                   const on = selected[opt.name] === v.value;
+
                   const dimParts = [v.length, v.width, v.height].filter(
                     (d) => d != null
                   );
+
                   const dims = dimParts.length
                     ? `${dimParts.join(" × ")} ${v.unit || "cm"}`
                     : "";
+
                   return (
                     <button
                       key={v.id || v.value}
@@ -1000,14 +1101,17 @@ export default function ProductDetail({ product: p }) {
                           style={{ backgroundColor: colorHex(v.value) }}
                         />
                       )}
+
                       <span className="flex flex-col items-start leading-tight">
                         <span className="text-sm font-bold">{v.value}</span>
+
                         {dims && (
                           <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70">
                             {dims}
                           </span>
                         )}
                       </span>
+
                       {v.priceDelta > 0 && (
                         <span className="text-xs font-semibold opacity-70">
                           +{formatINR(v.priceDelta)}
@@ -1020,17 +1124,18 @@ export default function ProductDetail({ product: p }) {
             </Section>
           ))}
 
-          {/* ── Filament → Family → Color picker ── */}
+          {/* Filament → Family → Color picker */}
           {hasFilaments && (
             <>
-              {/* Step 1: base filament (PLA, PETG, ABS…) */}
               <Section
                 sectionRef={registerSection("filament")}
                 n={String((p.options?.length || 0) + 1).padStart(2, "0")}
                 title={
                   <>
                     Filament
-                    <span className="ml-1.5 text-xs font-bold text-flame">*</span>
+                    <span className="ml-1.5 text-xs font-bold text-flame">
+                      *
+                    </span>
                   </>
                 }
                 value={selectedBaseType || "Choose one"}
@@ -1038,6 +1143,7 @@ export default function ProductDetail({ product: p }) {
                 <div className="flex flex-wrap gap-2.5">
                   {baseTypes.map((type) => {
                     const on = selectedBaseType === type;
+
                     return (
                       <button
                         key={type}
@@ -1062,7 +1168,6 @@ export default function ProductDetail({ product: p }) {
                 </div>
               </Section>
 
-              {/* Step 2: color family — only after a base is picked */}
               {selectedBaseType && (
                 <Section
                   sectionRef={registerSection("color family")}
@@ -1070,7 +1175,9 @@ export default function ProductDetail({ product: p }) {
                   title={
                     <>
                       Color family
-                      <span className="ml-1.5 text-xs font-bold text-flame">*</span>
+                      <span className="ml-1.5 text-xs font-bold text-flame">
+                        *
+                      </span>
                     </>
                   }
                   value={selectedFamily?.name || "Choose one"}
@@ -1078,6 +1185,7 @@ export default function ProductDetail({ product: p }) {
                   <div className="flex flex-wrap gap-2.5">
                     {familiesInBase.map((fam) => {
                       const on = selectedFamilyKey === fam.key;
+
                       return (
                         <button
                           key={fam.key}
@@ -1102,10 +1210,6 @@ export default function ProductDetail({ product: p }) {
                 </Section>
               )}
 
-              {/* Step 3: colour mode — only on products that opt in, and only
-                  after a family is picked. Placed before Color so the customer
-                  decides single/dual up front and the Color step can label
-                  itself "Primary colour" when relevant. */}
               {p.allowDualColor && selectedFamilyKey && (
                 <Section
                   n={String((p.options?.length || 0) + 3).padStart(2, "0")}
@@ -1124,19 +1228,24 @@ export default function ProductDetail({ product: p }) {
                         title: "Two colours",
                         sub:
                           p.dualColorSurcharge > 0
-                            ? `Different colours for selected parts · +${formatINR(p.dualColorSurcharge)}`
+                            ? `Different colours for selected parts · +${formatINR(
+                                p.dualColorSurcharge
+                              )}`
                             : "Different colours for selected parts",
                       },
                     ].map((mode) => {
                       const on = colorMode === mode.key;
+
                       return (
                         <button
                           key={mode.key}
                           onClick={() => {
                             setColorMode(mode.key);
+
                             if (mode.key === "SINGLE") {
                               setSelectedSecondaryColorId("");
                             }
+
                             setOptError("");
                           }}
                           aria-pressed={on}
@@ -1150,12 +1259,18 @@ export default function ProductDetail({ product: p }) {
                             <span className="text-sm font-extrabold text-ink">
                               {mode.title}
                             </span>
+
                             <span className="mt-1 text-xs text-ink-3">
                               {mode.sub}
                             </span>
                           </span>
+
                           {on && (
-                            <Check size={16} weight="bold" className="text-ink" />
+                            <Check
+                              size={16}
+                              weight="bold"
+                              className="text-ink"
+                            />
                           )}
                         </button>
                       );
@@ -1164,10 +1279,7 @@ export default function ProductDetail({ product: p }) {
                 </Section>
               )}
 
-              {/* Step 4: color — only after a family is picked. When the
-                  product allows dual colour, this is the Primary colour slot;
-                  the step number shifts by one to keep the sequence contiguous
-                  with the Colour mode step above. */}
+              {/* Primary colour with admin-defined part name */}
               {selectedBaseType && selectedFamilyKey && (
                 <Section
                   sectionRef={registerSection(
@@ -1178,11 +1290,20 @@ export default function ProductDetail({ product: p }) {
                       (p.allowDualColor && selectedFamilyKey ? 4 : 3)
                   ).padStart(2, "0")}
                   title={
-                    <>
-                      {dualMode ? "Primary colour" : "Color"}
-                      <span className="ml-1.5 text-xs font-bold text-flame">*</span>
-                    </>
-                  }
+  <>
+    {dualMode ? "Primary colour" : "Colour"}
+
+    {primaryPartName && (
+      <span className="ml-1 text-sm font-semibold text-ink-3">
+        ({primaryPartName})
+      </span>
+    )}
+
+    <span className="ml-1.5 text-xs font-bold text-flame">
+      *
+    </span>
+  </>
+}
                   value={selectedColor ? selectedColor.name : "Choose one"}
                 >
                   {primaryColorChoices.length === 0 ? (
@@ -1196,11 +1317,13 @@ export default function ProductDetail({ product: p }) {
                       {primaryColorChoices.map((c) => {
                         const on = selectedColorId === c.id;
                         const oos = c.stock <= 0;
+
                         return (
                           <button
                             key={`${c.filamentId}-${c.id}`}
                             onClick={() => {
                               if (oos) return;
+
                               setSelectedColorId(c.id);
                               setOptError("");
                             }}
@@ -1209,7 +1332,9 @@ export default function ProductDetail({ product: p }) {
                             title={
                               oos
                                 ? `${c.name} — Out of stock`
-                                : `${c.name}${c.finish ? ` · ${c.finish}` : ""} · Stock: ${c.stock}`
+                                : `${c.name}${
+                                    c.finish ? ` · ${c.finish}` : ""
+                                  } · Stock: ${c.stock}`
                             }
                             className={`group flex items-center gap-2.5 rounded-full border-2 py-1.5 pl-1.5 pr-4 transition-all ${
                               oos
@@ -1220,21 +1345,25 @@ export default function ProductDetail({ product: p }) {
                             }`}
                           >
                             <SilkSwatch color={c} />
+
                             <span className="flex flex-col items-start leading-tight">
                               <span className="text-sm font-bold">
                                 {c.name}
                               </span>
+
                               {c.finish && (
                                 <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70">
                                   {c.finish}
                                 </span>
                               )}
                             </span>
+
                             {c.priceDelta > 0 && (
                               <span className="text-xs font-semibold opacity-70">
                                 +{formatINR(c.priceDelta)}
                               </span>
                             )}
+
                             {oos && (
                               <span className="text-[10px] font-extrabold uppercase tracking-wider text-flame">
                                 Out of stock
@@ -1248,19 +1377,26 @@ export default function ProductDetail({ product: p }) {
                 </Section>
               )}
 
-              {/* Step 5: secondary color — only in dual mode. Shares the same
-                  colorsInFamily list as Primary; the Primary color itself is
-                  disabled to prevent picking the same colour twice. */}
+              {/* Secondary colour with admin-defined part name */}
               {dualMode && selectedColorId && (
                 <Section
                   sectionRef={registerSection("secondary color")}
                   n={String((p.options?.length || 0) + 5).padStart(2, "0")}
-                  title={
-                    <>
-                      Secondary colour
-                      <span className="ml-1.5 text-xs font-bold text-flame">*</span>
-                    </>
-                  }
+                 title={
+  <>
+    Secondary colour
+
+    {secondaryPartName && (
+      <span className="ml-1 text-sm font-semibold text-ink-3">
+        ({secondaryPartName})
+      </span>
+    )}
+
+    <span className="ml-1.5 text-xs font-bold text-flame">
+      *
+    </span>
+  </>
+}
                   value={
                     selectedSecondaryColor
                       ? selectedSecondaryColor.name
@@ -1273,82 +1409,101 @@ export default function ProductDetail({ product: p }) {
                       different primary colour.
                     </p>
                   ) : (
-                  <div className="flex flex-wrap gap-2.5">
-                    {secondaryColorChoices.map((c) => {
-                      const on = selectedSecondaryColorId === c.id;
-                      const isPrimary = selectedColorId === c.id;
-                      const oos = c.stock <= 0 || isPrimary;
-                      return (
-                        <button
-                          key={`sec-${c.filamentId}-${c.id}`}
-                          onClick={() => {
-                            if (oos) return;
-                            setSelectedSecondaryColorId(c.id);
-                            setOptError("");
-                          }}
-                          disabled={oos}
-                          aria-pressed={on}
-                          title={
-                            isPrimary
-                              ? `${c.name} is already the primary colour`
-                              : c.stock <= 0
-                                ? `${c.name} — Out of stock`
-                                : `${c.name}${c.finish ? ` · ${c.finish}` : ""} · Stock: ${c.stock}`
-                          }
-                          className={`group flex items-center gap-2.5 rounded-full border-2 py-1.5 pl-1.5 pr-4 transition-all ${
-                            oos
-                              ? "cursor-not-allowed border-line opacity-40"
-                              : on
-                                ? "border-ink bg-ink text-white"
-                                : "border-line text-ink-2 hover:border-ink-5"
-                          }`}
-                        >
-                          <SilkSwatch color={c} />
-                          <span className="flex flex-col items-start leading-tight">
-                            <span className="text-sm font-bold">{c.name}</span>
-                            {c.finish && (
-                              <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70">
-                                {c.finish}
+                    <div className="flex flex-wrap gap-2.5">
+                      {secondaryColorChoices.map((c) => {
+                        const on = selectedSecondaryColorId === c.id;
+                        const isPrimary = selectedColorId === c.id;
+                        const oos = c.stock <= 0 || isPrimary;
+
+                        return (
+                          <button
+                            key={`sec-${c.filamentId}-${c.id}`}
+                            onClick={() => {
+                              if (oos) return;
+
+                              setSelectedSecondaryColorId(c.id);
+                              setOptError("");
+                            }}
+                            disabled={oos}
+                            aria-pressed={on}
+                            title={
+                              isPrimary
+                                ? `${c.name} is already the primary colour`
+                                : c.stock <= 0
+                                  ? `${c.name} — Out of stock`
+                                  : `${c.name}${
+                                      c.finish ? ` · ${c.finish}` : ""
+                                    } · Stock: ${c.stock}`
+                            }
+                            className={`group flex items-center gap-2.5 rounded-full border-2 py-1.5 pl-1.5 pr-4 transition-all ${
+                              oos
+                                ? "cursor-not-allowed border-line opacity-40"
+                                : on
+                                  ? "border-ink bg-ink text-white"
+                                  : "border-line text-ink-2 hover:border-ink-5"
+                            }`}
+                          >
+                            <SilkSwatch color={c} />
+
+                            <span className="flex flex-col items-start leading-tight">
+                              <span className="text-sm font-bold">
+                                {c.name}
+                              </span>
+
+                              {c.finish && (
+                                <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70">
+                                  {c.finish}
+                                </span>
+                              )}
+                            </span>
+
+                            {c.priceDelta > 0 && (
+                              <span className="text-xs font-semibold opacity-70">
+                                +{formatINR(c.priceDelta)}
                               </span>
                             )}
-                          </span>
-                          {c.priceDelta > 0 && (
-                            <span className="text-xs font-semibold opacity-70">
-                              +{formatINR(c.priceDelta)}
-                            </span>
-                          )}
-                          {isPrimary && (
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-ink-4">
-                              Primary
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
+
+                            {isPrimary && (
+                              <span className="text-[10px] font-extrabold uppercase tracking-wider text-ink-4">
+                                Primary
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
                 </Section>
               )}
 
-              {/* Selected Combination — shown once both colours are picked in
-                  dual mode. Mirrors the summary strip in the user's reference. */}
+              {/* Selected combination summary */}
               {dualMode && selectedColor && selectedSecondaryColor && (
                 <div className="mt-6 flex items-center gap-3 rounded-2xl bg-canvas px-4 py-3">
                   <div className="flex -space-x-2">
                     <span className="relative z-10">
                       <SilkSwatch color={selectedColor} />
                     </span>
+
                     <span>
                       <SilkSwatch color={selectedSecondaryColor} />
                     </span>
                   </div>
+
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-ink-4">
                       Selected combination
                     </p>
+
                     <p className="mt-0.5 truncate text-sm font-bold text-ink">
-                      {selectedBaseType} · {selectedColor.name} (Primary) ·{" "}
-                      {selectedSecondaryColor.name} (Secondary)
+                      {selectedBaseType} ·{" "}
+                      {primaryPartName
+                        ? `${primaryPartName}: `
+                        : ""}
+                      {selectedColor.name} ·{" "}
+                      {secondaryPartName
+                        ? `${secondaryPartName}: `
+                        : ""}
+                      {selectedSecondaryColor.name}
                     </p>
                   </div>
                 </div>
@@ -1356,7 +1511,7 @@ export default function ProductDetail({ product: p }) {
             </>
           )}
 
-          {/* ── Personalisation (admin flagged this product as customisable) ── */}
+          {/* Personalisation */}
           {p.isCustomisable && (
             <Section
               n={String(
@@ -1393,6 +1548,7 @@ export default function ProductDetail({ product: p }) {
                   placeholder="Name, phrase or initials"
                   className="mt-1.5 block w-full rounded-xl border-2 border-line bg-shell px-4 py-3 text-sm font-semibold text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-ink-5"
                 />
+
                 <span className="mt-1 block text-xs text-ink-4">
                   {customText.length}/80
                 </span>
@@ -1405,15 +1561,18 @@ export default function ProductDetail({ product: p }) {
                   accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml,.svg"
                   onChange={(e) => {
                     const file = e.target.files?.[0] || null;
+
                     if (file && file.size > 5 * 1024 * 1024) {
                       setOptError("Logo file must be 5 MB or smaller");
                       return;
                     }
+
                     setOptError("");
                     setLogoFile(file);
                   }}
                   className="mt-1.5 block w-full text-sm text-ink file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-ink file:px-4 file:py-2 file:text-xs file:font-bold file:uppercase file:tracking-wider file:text-white hover:file:bg-ink-2"
                 />
+
                 <span className="mt-1 block text-xs text-ink-4">
                   PNG, JPG, WEBP or SVG · up to 5 MB
                 </span>
@@ -1424,6 +1583,7 @@ export default function ProductDetail({ product: p }) {
                   <span className="truncate text-sm font-semibold text-ink">
                     {logoFile.name}
                   </span>
+
                   <button
                     type="button"
                     onClick={() => setLogoFile(null)}
@@ -1442,7 +1602,7 @@ export default function ProductDetail({ product: p }) {
             </Section>
           )}
 
-          {/* ── Quantity + tiers ── */}
+          {/* Quantity + tiers */}
           <Section
             n={String(
               (p.options?.length || 0) +
@@ -1456,12 +1616,15 @@ export default function ProductDetail({ product: p }) {
             <div className="flex flex-wrap items-center gap-4">
               <div className="flex items-center rounded-xl border-2 border-line">
                 <button
-                  onClick={() => setQty((n) => Math.max(p.minQty || 1, n - 1))}
+                  onClick={() =>
+                    setQty((n) => Math.max(p.minQty || 1, n - 1))
+                  }
                   aria-label="Decrease quantity"
                   className="grid h-12 w-12 place-items-center text-ink-2 transition-colors hover:bg-canvas"
                 >
                   <Minus size={16} weight="bold" />
                 </button>
+
                 <input
                   type="number"
                   value={qty}
@@ -1476,6 +1639,7 @@ export default function ProductDetail({ product: p }) {
                   aria-label="Quantity"
                   className="no-spin h-12 w-20 border-x-2 border-line text-center font-display text-lg font-extrabold text-ink outline-none"
                 />
+
                 <button
                   onClick={() => setQty((n) => Math.min(99999, n + 1))}
                   aria-label="Increase quantity"
@@ -1487,20 +1651,14 @@ export default function ProductDetail({ product: p }) {
 
               <div className="flex flex-wrap items-center gap-2">
                 {[5, 10]
-                  // Always offered as a quick-pick, independent of admin
-                  // bulk tiers — the only reason to drop one is if the
-                  // product's own minQty is above it, or an admin tier
-                  // already renders a button with that exact number
-                  // (filtered out below to avoid two identical chips).
                   .filter(
                     (n) =>
                       n >= (p.minQty || 1) &&
-                      !tiers
-                        .slice(1)
-                        .some((t) => t.minQty === n)
+                      !tiers.slice(1).some((t) => t.minQty === n)
                   )
                   .map((n) => {
                     const active = qty === n;
+
                     return (
                       <button
                         key={n}
@@ -1522,7 +1680,11 @@ export default function ProductDetail({ product: p }) {
                 {tiers.length > 1 &&
                   tiers.slice(1).map((t, i, arr) => {
                     const isLast = i === arr.length - 1;
-                    const active = qty >= t.minQty && (isLast || qty < arr[i + 1].minQty);
+
+                    const active =
+                      qty >= t.minQty &&
+                      (isLast || qty < arr[i + 1].minQty);
+
                     return (
                       <button
                         key={t.minQty}
@@ -1555,8 +1717,7 @@ export default function ProductDetail({ product: p }) {
             )}
           </Section>
 
-
-          {/* ── Bulk-order nudge ── */}
+          {/* Bulk-order nudge */}
           {qty >= BULK_THRESHOLD && (
             <div className="mt-8 rounded-2xl border-2 border-neon bg-neon/10 p-5">
               <div className="flex items-start gap-3">
@@ -1565,16 +1726,19 @@ export default function ProductDetail({ product: p }) {
                   weight="fill"
                   className="mt-0.5 shrink-0 text-neon"
                 />
+
                 <div>
                   <p className="font-display text-base font-extrabold text-ink">
                     Ordering {qty} or more?
                   </p>
+
                   <p className="mt-1 text-sm text-ink-2">
                     Get a bulk quote — slab pricing on {p.name}, a GST invoice,
                     negotiated freight and a lead time confirmed by the desk.
                   </p>
                 </div>
               </div>
+
               <Link
                 href={`/bulk?product=${p.slug || p.id}&qty=${qty}${bulkOptsParam}`}
                 className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-neon py-3.5 text-sm font-extrabold uppercase tracking-wide text-white transition-opacity hover:opacity-90"
@@ -1585,20 +1749,25 @@ export default function ProductDetail({ product: p }) {
             </div>
           )}
 
-          {/* ── Total + actions ── */}
+          {/* Total + actions */}
           <div className="mt-9 rounded-2xl border-2 border-ink bg-ink p-5 text-white">
             <div className="flex items-end justify-between gap-4">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/50">
                   Order total
                 </p>
+
                 <p className="mt-1 font-display text-3xl font-extrabold">
                   {formatINR(lineTotal)}
                 </p>
+
                 <p className="mt-1 text-xs text-white/60">
                   {qty} × {formatINR(unit)}
+
                   {tiered && (
-                    <span className="ml-2 font-bold text-gold">bulk rate</span>
+                    <span className="ml-2 font-bold text-gold">
+                      bulk rate
+                    </span>
                   )}
                 </p>
               </div>
@@ -1629,6 +1798,7 @@ export default function ProductDetail({ product: p }) {
                   </>
                 )}
               </button>
+
               <button
                 onClick={handleBuy}
                 disabled={isUploadingLogo}
@@ -1640,7 +1810,7 @@ export default function ProductDetail({ product: p }) {
             </div>
           </div>
 
-          {/* ── Trust badges ── */}
+          {/* Trust badges */}
           <div className="mt-6 rounded-2xl border border-line p-5">
             <div className="grid grid-cols-2 gap-2">
               {[
@@ -1652,6 +1822,7 @@ export default function ProductDetail({ product: p }) {
                   className="flex flex-col items-center gap-1.5 text-center"
                 >
                   <Icon size={17} className="text-ink-3" />
+
                   <span className="text-[11px] font-semibold text-ink-3">
                     {label}
                   </span>
@@ -1660,51 +1831,79 @@ export default function ProductDetail({ product: p }) {
             </div>
           </div>
 
-          {/* ── About ── */}
-          {p.description && (
+          {/* About */}
+          {(p.descriptionPoints?.length > 0 || p.description) && (
             <div className="mt-12 border-t border-line pt-9">
-              <h2 className="font-display text-xl font-extrabold tracking-tight text-ink">
-                About this object
+              <h2
+                className="font-display text-xl font-extrabold tracking-tight text-ink"
+                style={p.descriptionHeadingColor ? { color: p.descriptionHeadingColor } : undefined}
+              >
+                {p.descriptionHeading || "About this object"}
               </h2>
-              <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-ink-2">
-                {p.description}
-              </p>
+
+              {p.descriptionPoints?.length > 0 ? (
+                <ul className="mt-3">
+                  {p.descriptionPoints.map((point, i) => (
+                    <li
+                      key={i}
+                      className="py-1 text-[15px] font-medium leading-relaxed text-ink-2 underline decoration-ink-3 decoration-2 underline-offset-4"
+                      style={point.color ? { color: point.color } : undefined}
+                    >
+                      {point.text}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p
+                  className="mt-3 whitespace-pre-line text-[15px] font-medium leading-relaxed text-ink-2"
+                  style={p.descriptionColor ? { color: p.descriptionColor } : undefined}
+                >
+                  {p.description}
+                </p>
+              )}
             </div>
           )}
 
-          {/* ── Specs ── */}
+          {/* Specs */}
           {Object.keys(p.specs || {}).length > 0 && (
             <div className="mt-10">
               <h2 className="font-display text-xl font-extrabold tracking-tight text-ink">
                 Print specification
               </h2>
+
               <dl className="mt-4 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2">
                 {Object.entries(p.specs).map(([k, v]) => (
                   <div key={k} className="bg-shell px-4 py-3.5">
                     <dt className="text-[11px] font-bold uppercase tracking-wider text-ink-4">
                       {k}
                     </dt>
-                    <dd className="mt-1 text-sm font-bold text-ink">{v}</dd>
+
+                    <dd className="mt-1 text-sm font-bold text-ink">
+                      {v}
+                    </dd>
                   </div>
                 ))}
               </dl>
             </div>
           )}
 
-          {/* ── Bulk ── */}
+          {/* Bulk */}
           {(p.bulkTiers || []).length > 0 && (
             <div className="mt-10 rounded-2xl bg-canvas p-6">
               <h2 className="font-display text-xl font-extrabold tracking-tight text-ink">
                 Buying for a business?
               </h2>
+
               <p className="mt-2 text-sm leading-relaxed text-ink-2">
                 The price drops with volume — tiers apply automatically in the
                 cart, no code needed.
               </p>
+
               <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {tiers.slice(1).map((t, i, arr) => {
                   const isLast = i === arr.length - 1;
                   const active = i === tierIndex - 1;
+
                   return (
                     <button
                       key={t.minQty}
@@ -1720,6 +1919,7 @@ export default function ProductDetail({ product: p }) {
                           ? `${t.minQty}+`
                           : `${t.minQty} – ${arr[i + 1].minQty - 1}`}
                       </p>
+
                       <p className="mt-0.5 font-display text-base font-extrabold text-flame">
                         {t.discountPercent}% off
                       </p>
@@ -1727,6 +1927,7 @@ export default function ProductDetail({ product: p }) {
                   );
                 })}
               </div>
+
               <Link
                 href={`/bulk?product=${p.slug || p.id}&qty=${qty}${bulkOptsParam}`}
                 className="mt-5 inline-flex items-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-extrabold uppercase tracking-wide text-ink transition-colors hover:bg-gold-dk"
@@ -1748,9 +1949,12 @@ function TierMeter({ tiers, tierIndex, nextTier, qty, unit }) {
   const pct = useMemo(() => {
     const slice = 100 / tiers.length;
     const base = tierIndex * slice;
+
     if (!nextTier) return 100;
+
     const from = tiers[tierIndex].minQty;
     const span = nextTier.minQty - from;
+
     return base + Math.min(1, (qty - from) / span) * slice;
   }, [tiers, tierIndex, nextTier, qty]);
 
@@ -1772,6 +1976,7 @@ function TierMeter({ tiers, tierIndex, nextTier, qty, unit }) {
           {tierIndex === 0 ? "Retail price" : `Bulk tier ${tierIndex}`} —{" "}
           <span className="text-flame">{formatINR(unit)}/unit</span>
         </p>
+
         {nextTier ? (
           <p className="text-xs font-semibold text-ink-3">
             {nextTier.minQty - qty} more → {formatINR(nextTier.price)}
@@ -1801,7 +2006,10 @@ function TierMeter({ tiers, tierIndex, nextTier, qty, unit }) {
               {t.minQty}
               {i === tiers.length - 1 ? "+" : ""}
             </p>
-            <p className="text-[10px] font-semibold">{formatINR(t.price)}</p>
+
+            <p className="text-[10px] font-semibold">
+              {formatINR(t.price)}
+            </p>
           </div>
         ))}
       </div>
@@ -1819,12 +2027,14 @@ function Section({ title, value, children, sectionRef }) {
         <h2 className="font-display text-lg font-extrabold tracking-tight text-ink">
           {title}
         </h2>
+
         {value && (
           <span className="ml-auto truncate text-sm font-semibold text-ink-3">
             {value}
           </span>
         )}
       </div>
+
       {children}
     </section>
   );

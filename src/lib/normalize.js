@@ -151,6 +151,14 @@ export function normalizeProduct(raw, extra = {}) {
 
     blurb: product.shortDescription || "",
     description: product.longDescription || product.shortDescription || "",
+    descriptionHeading: product.descriptionHeading || "",
+    descriptionHeadingColor: product.descriptionHeadingColor || "",
+    descriptionColor: product.descriptionColor || "",
+    descriptionPoints: Array.isArray(product.descriptionPoints)
+      ? product.descriptionPoints
+          .filter((p) => p && (p.text || "").trim())
+          .map((p) => ({ text: p.text, color: p.color || "" }))
+      : [],
 
     price: Number(product.basePrice) || 0,
     compareAt: product.compareAt != null ? Number(product.compareAt) : null,
@@ -165,19 +173,15 @@ export function normalizeProduct(raw, extra = {}) {
     // against each colour's `id` to filter the Primary + Secondary pickers.
     // Can arrive populated ({_id,...}) or as raw ids depending on the route.
     allowedColorCombos: Array.isArray(product.allowedColorCombos)
-      ? product.allowedColorCombos
-          .map((pair) => ({
-            primary:
-              pair?.primary && typeof pair.primary === "object"
-                ? pair.primary._id
-                : pair?.primary || null,
-            secondary:
-              pair?.secondary && typeof pair.secondary === "object"
-                ? pair.secondary._id
-                : pair?.secondary || null,
-          }))
-          .filter((p) => p.primary && p.secondary)
-      : [],
+  ? product.allowedColorCombos
+      .map((pair) => ({
+        primary: idOf(pair?.primary),
+        secondary: idOf(pair?.secondary),
+        primaryPartName: pair?.primaryPartName || "",
+        secondaryPartName: pair?.secondaryPartName || "",
+      }))
+      .filter((p) => p.primary && p.secondary)
+  : [],
     status: product.status || "PUBLISHED",
 
     category: slugOf(product.category) || idOf(product.category) || "",

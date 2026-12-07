@@ -21,7 +21,7 @@ export default async function Footer() {
   const productCount = pool.pagination?.total || 0;
 
   const FACTS = [
-    { icon: Cube, value: "Original Designs", label: "Thoughtfully designed products" },
+    { icon: Cube, value: "Distinctive Collection", label: "Objects with character" },
     { icon: Printer, value: "Precision 3D Printing", label: "Made with care and attention to detail" },
     { icon: Palette, value: "Personalised Creations", label: "Your choice of colours and finishes" },
     { icon: Factory, value: "Custom Manufacturing", label: "Bringing your ideas to life" },
