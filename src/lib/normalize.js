@@ -172,15 +172,19 @@ export function normalizeProduct(raw, extra = {}) {
     // Pairs are stored as FilamentColor ObjectIds — the PDP matches them
     // against each colour's `id` to filter the Primary + Secondary pickers.
     // Can arrive populated ({_id,...}) or as raw ids depending on the route.
+    // A combo entry may carry just the part names (no colour restriction),
+    // specific Primary + Secondary colour IDs, or part names plus only one
+    // side pinned. We keep anything with both part names so the storefront
+    // can label the pickers; empty-string IDs mean "any colour for that part".
     allowedColorCombos: Array.isArray(product.allowedColorCombos)
   ? product.allowedColorCombos
       .map((pair) => ({
-        primary: idOf(pair?.primary),
-        secondary: idOf(pair?.secondary),
+        primary: idOf(pair?.primary) || "",
+        secondary: idOf(pair?.secondary) || "",
         primaryPartName: pair?.primaryPartName || "",
         secondaryPartName: pair?.secondaryPartName || "",
       }))
-      .filter((p) => p.primary && p.secondary)
+      .filter((p) => p.primaryPartName && p.secondaryPartName)
   : [],
     status: product.status || "PUBLISHED",
 

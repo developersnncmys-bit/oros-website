@@ -21,6 +21,7 @@ import {
   ArrowRight,
   MagnifyingGlassPlus,
   MagnifyingGlassMinus,
+  Truck,
 } from "@phosphor-icons/react";
 import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap";
 import ProductImage from "@/components/ProductImage";
@@ -172,44 +173,53 @@ export default function ProductDetail({ product: p }) {
   }, [p.allowedColorCombos]);
 
 
-  // Normalize IDs so both raw IDs and populated MongoDB objects work.
+  // A combo with no `primary` means "any colour is allowed for the Primary
+  // part" (same for secondary). When any such entry is present, the
+  // corresponding picker shows every colour in the filament.
   const allowedPrimaryIds = useMemo(() => {
     if (!hasCombos) return null;
-
+    const anyPrimary = combosList.some((pair) => !pair.primary);
+    if (anyPrimary) return null;
     return new Set(
       combosList.map((pair) => getComboColorId(pair.primary))
     );
   }, [combosList, hasCombos]);
 
-  const allowedSecondaryIds = useMemo(() => {
-    if (!hasCombos || !selectedColorId) return null;
-
-    const set = new Set();
-
-    combosList.forEach((pair) => {
-      if (getComboColorId(pair.primary) === String(selectedColorId)) {
-        set.add(getComboColorId(pair.secondary));
-      }
-    });
-
-    return set;
-  }, [combosList, hasCombos, selectedColorId]);
-
-  // Read part names directly from the product's allowed colour combinations.
+  // A combo matches the current primary if it has no colour pinned (any),
+  // or if its primary equals the selected colour.
   const matchingPrimaryCombos = useMemo(() => {
     if (!dualMode) return [];
-    return selectedColorId
-      ? combosList.filter(
-          (combo) => getComboColorId(combo.primary) === String(selectedColorId)
-        )
-      : combosList;
+    if (!selectedColorId) return combosList;
+    return combosList.filter(
+      (combo) =>
+        !combo.primary ||
+        getComboColorId(combo.primary) === String(selectedColorId)
+    );
   }, [combosList, dualMode, selectedColorId]);
+
+  const allowedSecondaryIds = useMemo(() => {
+    if (!hasCombos || !selectedColorId) return null;
+    const anySecondary = matchingPrimaryCombos.some((pair) => !pair.secondary);
+    if (anySecondary) return null;
+    const set = new Set();
+    matchingPrimaryCombos.forEach((pair) => {
+      if (pair.secondary) set.add(getComboColorId(pair.secondary));
+    });
+    return set;
+  }, [hasCombos, selectedColorId, matchingPrimaryCombos]);
 
   const selectedColorCombo = useMemo(() => {
     if (!dualMode || !selectedColorId || !selectedSecondaryColorId) return null;
-    return matchingPrimaryCombos.find(
-      (combo) => getComboColorId(combo.secondary) === String(selectedSecondaryColorId)
-    ) || null;
+    // Prefer an exact match over an "any" match so part names reflect the
+    // most specific entry when the admin has mixed restricted + unrestricted
+    // combos.
+    const exact = matchingPrimaryCombos.find(
+      (combo) =>
+        combo.secondary &&
+        getComboColorId(combo.secondary) === String(selectedSecondaryColorId)
+    );
+    if (exact) return exact;
+    return matchingPrimaryCombos.find((combo) => !combo.secondary) || null;
   }, [dualMode, selectedColorId, selectedSecondaryColorId, matchingPrimaryCombos]);
 
   // Before a colour is chosen, show a part name only if all candidate
@@ -228,25 +238,27 @@ export default function ProductDetail({ product: p }) {
     ? (selectedColorCombo ? selectedColorCombo.secondaryPartName || "" : getSharedPartName("secondaryPartName"))
     : "";
 
-  const primaryColorChoices = useMemo(
-    () =>
-      dualMode && allowedPrimaryIds
-        ? colorsInFamily.filter((c) =>
-            allowedPrimaryIds.has(String(c.id))
-          )
-        : colorsInFamily,
-    [colorsInFamily, allowedPrimaryIds, dualMode]
-  );
+  // Both pickers always scope to the selected colour family. When the admin
+  // pinned specific colours we also filter by those; when they left colours
+  // blank the picker just offers every colour in the family (same as SINGLE
+  // mode).
+  const primaryColorChoices = useMemo(() => {
+    if (dualMode && allowedPrimaryIds) {
+      return colorsInFamily.filter((c) =>
+        allowedPrimaryIds.has(String(c.id))
+      );
+    }
+    return colorsInFamily;
+  }, [colorsInFamily, allowedPrimaryIds, dualMode]);
 
-  const secondaryColorChoices = useMemo(
-    () =>
-      allowedSecondaryIds
-        ? colorsInFamily.filter((c) =>
-            allowedSecondaryIds.has(String(c.id))
-          )
-        : colorsInFamily,
-    [colorsInFamily, allowedSecondaryIds]
-  );
+  const secondaryColorChoices = useMemo(() => {
+    if (allowedSecondaryIds) {
+      return colorsInFamily.filter((c) =>
+        allowedSecondaryIds.has(String(c.id))
+      );
+    }
+    return colorsInFamily;
+  }, [colorsInFamily, allowedSecondaryIds]);
 
   const selectedFilament = useMemo(() => {
     if (!selectedColor) return null;
@@ -1715,6 +1727,14 @@ export default function ProductDetail({ product: p }) {
                 unit={unit}
               />
             )}
+
+            <DescriptionBlock
+              heading={p.descriptionHeading}
+              headingColor={p.descriptionHeadingColor}
+              descriptionPoints={p.descriptionPoints}
+              description={p.description}
+              descriptionColor={p.descriptionColor}
+            />
           </Section>
 
           {/* Bulk-order nudge */}
@@ -1814,7 +1834,7 @@ export default function ProductDetail({ product: p }) {
           <div className="mt-6 rounded-2xl border border-line p-5">
             <div className="grid grid-cols-2 gap-2">
               {[
-                { icon: Lightning, label: "48h dispatch" },
+                { icon: Truck, label: "2-4 days" },
                 { icon: ShieldCheck, label: "Secure payment" },
               ].map(({ icon: Icon, label }) => (
                 <div
@@ -1831,38 +1851,7 @@ export default function ProductDetail({ product: p }) {
             </div>
           </div>
 
-          {/* About */}
-          {(p.descriptionPoints?.length > 0 || p.description) && (
-            <div className="mt-12 border-t border-line pt-9">
-              <h2
-                className="font-display text-xl font-extrabold tracking-tight text-ink"
-                style={p.descriptionHeadingColor ? { color: p.descriptionHeadingColor } : undefined}
-              >
-                {p.descriptionHeading || "About this object"}
-              </h2>
-
-              {p.descriptionPoints?.length > 0 ? (
-                <ul className="mt-3">
-                  {p.descriptionPoints.map((point, i) => (
-                    <li
-                      key={i}
-                      className="py-1 text-[15px] font-medium leading-relaxed text-ink-2 underline decoration-ink-3 decoration-2 underline-offset-4"
-                      style={point.color ? { color: point.color } : undefined}
-                    >
-                      {point.text}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p
-                  className="mt-3 whitespace-pre-line text-[15px] font-medium leading-relaxed text-ink-2"
-                  style={p.descriptionColor ? { color: p.descriptionColor } : undefined}
-                >
-                  {p.description}
-                </p>
-              )}
-            </div>
-          )}
+          {/* About content is rendered inside the retail-price card (TierMeter). */}
 
           {/* Specs */}
           {Object.keys(p.specs || {}).length > 0 && (
@@ -2012,6 +2001,61 @@ function TierMeter({ tiers, tierIndex, nextTier, qty, unit }) {
             </p>
           </div>
         ))}
+      </div>
+
+    </div>
+  );
+}
+
+function DescriptionBlock({
+  heading,
+  headingColor,
+  descriptionPoints,
+  description,
+  descriptionColor,
+}) {
+  const points = (descriptionPoints || []).filter((p) => p?.text?.trim());
+
+  if (points.length === 0 && !description) return null;
+
+  const title = heading?.trim() || "Description";
+
+  const firstPointColor = points.find((p) => p?.color)?.color;
+  const textColor = descriptionColor || firstPointColor || headingColor;
+
+  return (
+    <div className="mt-4">
+      <h2
+        className="mb-3 font-display text-lg font-extrabold tracking-tight text-ink"
+        style={headingColor ? { color: headingColor } : undefined}
+      >
+        {title}
+      </h2>
+
+      <div
+        className="rounded-2xl border border-ink-4 p-5"
+        style={textColor ? { borderColor: textColor } : undefined}
+      >
+        {points.length > 0 ? (
+          <ul className="space-y-2">
+            {points.map((point, i) => (
+              <li
+                key={i}
+                className="text-base font-semibold leading-relaxed text-ink-2"
+                style={point.color ? { color: point.color } : undefined}
+              >
+                {point.text}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p
+            className="whitespace-pre-line text-base font-semibold leading-relaxed text-ink-2"
+            style={descriptionColor ? { color: descriptionColor } : undefined}
+          >
+            {description}
+          </p>
+        )}
       </div>
     </div>
   );
