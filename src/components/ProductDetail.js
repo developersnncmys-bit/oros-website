@@ -1003,9 +1003,16 @@ export default function ProductDetail({ product: p }) {
             {p.name}
           </h1>
 
-          {p.blurb && (
-            <p className="mt-3 text-base leading-relaxed text-ink-2">
-              {p.blurb}
+          {p.descriptionPoints?.[0]?.text?.trim() && (
+            <p
+              className="mt-3 whitespace-pre-line text-base leading-relaxed text-ink-2"
+              style={
+                p.descriptionPoints[0].color
+                  ? { color: p.descriptionPoints[0].color }
+                  : undefined
+              }
+            >
+              {p.descriptionPoints[0].text}
             </p>
           )}
 
@@ -1728,13 +1735,43 @@ export default function ProductDetail({ product: p }) {
               />
             )}
 
-            <DescriptionBlock
-              heading={p.descriptionHeading}
-              headingColor={p.descriptionHeadingColor}
-              descriptionPoints={p.descriptionPoints}
-              description={p.description}
-              descriptionColor={p.descriptionColor}
-            />
+            {p.descriptionPoints?.[1]?.text?.trim() && (
+              <>
+                {p.descriptionHeading?.trim() && (
+                  <h3
+                    className="mt-6 font-display text-lg font-extrabold tracking-tight text-ink"
+                    style={
+                      p.descriptionHeadingColor
+                        ? { color: p.descriptionHeadingColor }
+                        : undefined
+                    }
+                  >
+                    {p.descriptionHeading}
+                  </h3>
+                )}
+
+                <div
+                  className={`${p.descriptionHeading?.trim() ? "mt-2" : "mt-5"} rounded-2xl border border-ink-4 p-5`}
+                  style={
+                    p.descriptionPoints[1].color
+                      ? { borderColor: p.descriptionPoints[1].color }
+                      : undefined
+                  }
+                >
+                  <p
+                    className="whitespace-pre-line text-base leading-relaxed text-ink-2"
+                    style={
+                      p.descriptionPoints[1].color
+                        ? { color: p.descriptionPoints[1].color }
+                        : undefined
+                    }
+                  >
+                    {p.descriptionPoints[1].text}
+                  </p>
+                </div>
+              </>
+            )}
+
           </Section>
 
           {/* Bulk-order nudge */}
@@ -1834,7 +1871,7 @@ export default function ProductDetail({ product: p }) {
           <div className="mt-6 rounded-2xl border border-line p-5">
             <div className="grid grid-cols-2 gap-2">
               {[
-                { icon: Truck, label: "2-4 days" },
+                { icon: Truck, label: "Dispatch: 2-4 days" },
                 { icon: ShieldCheck, label: "Secure payment" },
               ].map(({ icon: Icon, label }) => (
                 <div
@@ -2018,6 +2055,7 @@ function DescriptionBlock({
 
   if (points.length === 0 && !description) return null;
 
+  const showHeading = points.length >= 2;
   const title = heading?.trim() || "Description";
 
   const firstPointColor = points.find((p) => p?.color)?.color;
@@ -2025,29 +2063,31 @@ function DescriptionBlock({
 
   return (
     <div className="mt-4">
-      <h2
-        className="mb-3 font-display text-lg font-extrabold tracking-tight text-ink"
-        style={headingColor ? { color: headingColor } : undefined}
-      >
-        {title}
-      </h2>
+      {showHeading && (
+        <h2
+          className="mb-3 font-display text-lg font-extrabold tracking-tight text-ink"
+          style={headingColor ? { color: headingColor } : undefined}
+        >
+          {title}
+        </h2>
+      )}
 
       <div
         className="rounded-2xl border border-ink-4 p-5"
         style={textColor ? { borderColor: textColor } : undefined}
       >
         {points.length > 0 ? (
-          <ul className="space-y-2">
+          <div className="space-y-2">
             {points.map((point, i) => (
-              <li
+              <p
                 key={i}
-                className="text-base font-semibold leading-relaxed text-ink-2"
+                className="whitespace-pre-line text-base font-semibold leading-relaxed text-ink-2"
                 style={point.color ? { color: point.color } : undefined}
               >
                 {point.text}
-              </li>
+              </p>
             ))}
-          </ul>
+          </div>
         ) : (
           <p
             className="whitespace-pre-line text-base font-semibold leading-relaxed text-ink-2"

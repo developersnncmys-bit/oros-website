@@ -64,7 +64,7 @@ export default async function Footer() {
           <div>
             <Link href="/" aria-label="OROS — home" className="inline-block">
               <Image
-                src="/brand/oros-footer-logo.png"
+                src="/brand/oros-logo-tm1.svg"
                 alt="OROS"
                 width={150}
                 height={100}

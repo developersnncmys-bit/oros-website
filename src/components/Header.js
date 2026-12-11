@@ -146,7 +146,7 @@ export default function Header({ initialCategories = [] }) {
         <div className="flex items-center gap-3 lg:gap-6">
           <Link href="/" aria-label="OROS — home" className="group shrink-0">
             <Image
-              src="/brand/oros-new-logo.png"
+              src="/brand/oros-logo-tm2.svg"
               alt="OROS"
               width={150}
               height={100}
