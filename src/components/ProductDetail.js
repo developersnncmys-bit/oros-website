@@ -1058,6 +1058,29 @@ export default function ProductDetail({ product: p }) {
             )}
           </div>
 
+          {/* Specs */}
+          {Object.keys(p.specs || {}).length > 0 && (
+            <div className="mt-7 border-t border-line pt-7">
+              <h2 className="font-display text-xl font-extrabold tracking-tight text-ink">
+                Print specification
+              </h2>
+
+              <dl className="mt-4 grid gap-px overflow-hidden rounded-2xl border border-line bg-line grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
+                {Object.entries(p.specs).map(([k, v]) => (
+                  <div key={k} className="bg-shell px-4 py-3.5">
+                    <dt className="text-[11px] font-bold uppercase tracking-wider text-ink-4">
+                      {k}
+                    </dt>
+
+                    <dd className="mt-1 text-sm font-bold text-ink">
+                      {v}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
+
           {/* Options */}
           <span ref={optionsRef} className="block scroll-mt-28" />
 
@@ -1619,29 +1642,6 @@ export default function ProductDetail({ product: p }) {
                 </p>
               )}
             </Section>
-          )}
-
-          {/* Specs */}
-          {Object.keys(p.specs || {}).length > 0 && (
-            <div className="mt-10">
-              <h2 className="font-display text-xl font-extrabold tracking-tight text-ink">
-                Print specification
-              </h2>
-
-              <dl className="mt-4 grid gap-px overflow-hidden rounded-2xl border border-line bg-line [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
-                {Object.entries(p.specs).map(([k, v]) => (
-                  <div key={k} className="bg-shell px-4 py-3.5">
-                    <dt className="text-[11px] font-bold uppercase tracking-wider text-ink-4">
-                      {k}
-                    </dt>
-
-                    <dd className="mt-1 text-sm font-bold text-ink">
-                      {v}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
           )}
 
           {/* Quantity + tiers */}
