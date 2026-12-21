@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import ProductDetail from "@/components/ProductDetail";
 import Rail from "@/components/Rail";
+import ReviewSection from "@/components/ReviewSection";
 import { fetchProductBySlug, fetchSuggested, fetchProducts } from "@/lib/catalog";
 
 // Product pages are served from the CDN and rebuilt in the background at
@@ -20,7 +21,7 @@ export async function generateMetadata({ params }) {
   if (!product) return { title: "Product not found — OROS" };
   return {
     title: `${product.name} — OROS`,
-    description: product.blurb || product.description?.slice(0, 150),
+    description: product.description?.slice(0, 150),
   };
 }
 
@@ -34,6 +35,9 @@ export default async function ProductPage({ params }) {
   return (
     <div className="space-y-3 pb-3">
       <ProductDetail product={product} />
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <ReviewSection productId={product.id} />
+      </div>
       {related.length > 0 && (
         <Rail
           title="Similar products"

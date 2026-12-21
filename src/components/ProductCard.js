@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { Lightning, Eye, Check, X, Plus } from "@phosphor-icons/react";
+import { LightningIcon, EyeIcon, CheckIcon, XIcon, PlusIcon } from "@phosphor-icons/react";
 import ProductImage from "@/components/ProductImage";
 import { useCartStore, useInCart } from "@/store/cartStore";
 import { formatINR, discountPct, colorHex } from "@/lib/format";
@@ -140,12 +140,6 @@ export default function ProductCard({
     }
   };
 
-  const shortBlurb = p.blurb
-    ? p.blurb.length > 68
-      ? `${p.blurb.slice(0, 68).trimEnd()}…`
-      : p.blurb
-    : "";
-
   return (
     <Link
       href={`/shop/${p.slug}`}
@@ -182,7 +176,7 @@ export default function ProductCard({
 
         <span className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-1.5 transition-all duration-300 sm:translate-y-2 sm:opacity-0 sm:group-hover:translate-y-0 sm:group-hover:opacity-100">
           <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-shell/95 text-ink shadow-md sm:flex sm:h-auto sm:w-auto sm:items-center sm:gap-1 sm:rounded-md sm:px-3 sm:py-1.5 sm:text-[11px] sm:font-extrabold sm:uppercase sm:tracking-wide">
-            <Eye size={13} weight="bold" />
+            <EyeIcon size={13} weight="bold" />
             <span className="hidden sm:inline">View</span>
           </span>
           <button
@@ -192,12 +186,12 @@ export default function ProductCard({
           >
             {plainInCart ? (
               <>
-                <Check size={13} weight="bold" className="sm:hidden" />
+                <CheckIcon size={13} weight="bold" className="sm:hidden" />
                 <span className="hidden sm:inline">✓ Added</span>
               </>
             ) : (
               <>
-                <Plus size={13} weight="bold" className="sm:hidden" />
+                <PlusIcon size={13} weight="bold" className="sm:hidden" />
                 <span className="hidden sm:inline">+ Add</span>
               </>
             )}
@@ -223,7 +217,7 @@ export default function ProductCard({
               }}
               className="absolute right-1 top-1 z-10 grid h-6 w-6 place-items-center rounded-full bg-shell text-ink-3 shadow-sm hover:bg-canvas"
             >
-              <X size={12} weight="bold" />
+              <XIcon size={12} weight="bold" />
             </button>
 
             <div
@@ -256,7 +250,7 @@ export default function ProductCard({
                           style={{ backgroundColor: colorHex(v.value) }}
                         >
                           {on && (
-                            <Check
+                            <CheckIcon
                               size={11}
                               weight="bold"
                               className="text-white mix-blend-difference"
@@ -307,10 +301,6 @@ export default function ProductCard({
         {p.name}
       </h3>
 
-      {shortBlurb && (
-        <p className="mt-1.5 line-clamp-1 text-xs text-ink-3">{shortBlurb}</p>
-      )}
-
       {showOptions && configurable && (
         // at most two single-line rows — a product with many long options
         // must not make the card (and so the whole rail row) taller
@@ -353,7 +343,7 @@ export default function ProductCard({
 
       {(p.leadTimeDays != null || p.leadTimeLabel) && (
         <div className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-leaf">
-          <Lightning size={11} weight="fill" />
+          <LightningIcon size={11} weight="fill" />
           {p.leadTimeDays == null
             ? p.leadTimeLabel
             : p.leadTimeDays === 0

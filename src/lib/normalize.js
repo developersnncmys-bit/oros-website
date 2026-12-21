@@ -149,7 +149,6 @@ export function normalizeProduct(raw, extra = {}) {
     slug: product.slug || idOf(product),
     name: product.name || "Untitled",
 
-    blurb: product.shortDescription || "",
     description: product.longDescription || product.shortDescription || "",
     descriptionHeading: product.descriptionHeading || "",
     descriptionHeadingColor: product.descriptionHeadingColor || "",

@@ -1003,20 +1003,7 @@ export default function ProductDetail({ product: p }) {
             {p.name}
           </h1>
 
-          {p.descriptionPoints?.[0]?.text?.trim() && (
-            <p
-              className="mt-3 whitespace-pre-line text-base leading-relaxed text-ink-2"
-              style={
-                p.descriptionPoints[0].color
-                  ? { color: p.descriptionPoints[0].color }
-                  : undefined
-              }
-            >
-              {p.descriptionPoints[0].text}
-            </p>
-          )}
-
-          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-semibold text-ink-3">
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm font-semibold text-ink-3">
             {p.sku && <span>SKU {p.sku}</span>}
 
             {(p.leadTimeDays != null || p.leadTimeLabel) && (
@@ -1032,6 +1019,19 @@ export default function ProductDetail({ product: p }) {
               </>
             )}
           </div>
+
+          {p.descriptionPoints?.[0]?.text?.trim() && (
+            <p
+              className="mt-3 whitespace-pre-line text-base leading-relaxed text-ink-2"
+              style={
+                p.descriptionPoints[0].color
+                  ? { color: p.descriptionPoints[0].color }
+                  : undefined
+              }
+            >
+              {p.descriptionPoints[0].text}
+            </p>
+          )}
 
           {/* Price */}
           <div className="mt-7 flex flex-wrap items-baseline gap-3 border-t border-line pt-7">
@@ -1621,6 +1621,29 @@ export default function ProductDetail({ product: p }) {
             </Section>
           )}
 
+          {/* Specs */}
+          {Object.keys(p.specs || {}).length > 0 && (
+            <div className="mt-10">
+              <h2 className="font-display text-xl font-extrabold tracking-tight text-ink">
+                Print specification
+              </h2>
+
+              <dl className="mt-4 grid gap-px overflow-hidden rounded-2xl border border-line bg-line [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
+                {Object.entries(p.specs).map(([k, v]) => (
+                  <div key={k} className="bg-shell px-4 py-3.5">
+                    <dt className="text-[11px] font-bold uppercase tracking-wider text-ink-4">
+                      {k}
+                    </dt>
+
+                    <dd className="mt-1 text-sm font-bold text-ink">
+                      {v}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
+
           {/* Quantity + tiers */}
           <Section
             n={String(
@@ -1890,29 +1913,6 @@ export default function ProductDetail({ product: p }) {
 
           {/* About content is rendered inside the retail-price card (TierMeter). */}
 
-          {/* Specs */}
-          {Object.keys(p.specs || {}).length > 0 && (
-            <div className="mt-10">
-              <h2 className="font-display text-xl font-extrabold tracking-tight text-ink">
-                Print specification
-              </h2>
-
-              <dl className="mt-4 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2">
-                {Object.entries(p.specs).map(([k, v]) => (
-                  <div key={k} className="bg-shell px-4 py-3.5">
-                    <dt className="text-[11px] font-bold uppercase tracking-wider text-ink-4">
-                      {k}
-                    </dt>
-
-                    <dd className="mt-1 text-sm font-bold text-ink">
-                      {v}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          )}
-
           {/* Bulk */}
           {(p.bulkTiers || []).length > 0 && (
             <div className="mt-10 rounded-2xl bg-canvas p-6">
@@ -2063,14 +2063,14 @@ function DescriptionBlock({
 
   return (
     <div className="mt-4">
-      {showHeading && (
+      {/* {showHeading && (
         <h2
           className="mb-3 font-display text-lg font-extrabold tracking-tight text-ink"
           style={headingColor ? { color: headingColor } : undefined}
         >
           {title}
         </h2>
-      )}
+      )} */}
 
       <div
         className="rounded-2xl border border-ink-4 p-5"
