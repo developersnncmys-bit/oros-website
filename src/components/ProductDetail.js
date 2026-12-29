@@ -417,14 +417,32 @@ export default function ProductDetail({ product: p }) {
     };
   }, [p.id, p._id]);
 
+  // 1-based index of the selected size (Small=1, Medium=2, Large=3, …).
+  // Used to scale Special/Radiant colour surcharges with size.
+  const sizeScale = useMemo(() => {
+    const sizeOpt = (p.options || []).find(
+      (o) => o.name?.toLowerCase() === "size"
+    );
+    if (!sizeOpt) return 1;
+    const idx = (sizeOpt.values || []).findIndex(
+      (v) => v.value === selected[sizeOpt.name]
+    );
+    return idx >= 0 ? idx + 1 : 1;
+  }, [p.options, selected]);
+
   const chosenValues = useMemo(() => {
     const fromOptions = (p.options || [])
       .map((o) => (o.values || []).find((v) => v.value === selected[o.name]))
       .filter(Boolean);
 
     if (selectedFilament) {
+      // Pure colour family keeps its surcharge constant across sizes.
+      // Every other family (Radiant, Special, …) scales 1× / 2× / 3× with size.
+      const familyName = selectedFamily?.name?.toLowerCase() || "";
+      const colorScale = familyName === "pure" ? 1 : sizeScale;
+
       fromOptions.push({
-        priceDelta: selectedFilament.priceDelta,
+        priceDelta: (selectedFilament.priceDelta || 0) * colorScale,
         priceMultiplier: selectedFilament.priceMultiplier,
       });
     }
@@ -437,7 +455,7 @@ export default function ProductDetail({ product: p }) {
     }
 
     return fromOptions;
-  }, [p.options, p.dualColorSurcharge, selected, selectedFilament, dualMode]);
+  }, [p.options, p.dualColorSurcharge, selected, selectedFilament, dualMode, selectedFamily, sizeScale]);
 
   const unit = useMemo(
     () => unitPriceFor(p, qty, chosenValues),
@@ -1415,7 +1433,12 @@ export default function ProductDetail({ product: p }) {
 
                             {c.priceDelta > 0 && (
                               <span className="text-xs font-semibold opacity-70">
-                                +{formatINR(c.priceDelta)}
+                                +{formatINR(
+                                  c.priceDelta *
+                                    (selectedFamily?.name?.toLowerCase() === "pure"
+                                      ? 1
+                                      : sizeScale)
+                                )}
                               </span>
                             )}
 
@@ -1514,7 +1537,12 @@ export default function ProductDetail({ product: p }) {
 
                             {c.priceDelta > 0 && (
                               <span className="text-xs font-semibold opacity-70">
-                                +{formatINR(c.priceDelta)}
+                                +{formatINR(
+                                  c.priceDelta *
+                                    (selectedFamily?.name?.toLowerCase() === "pure"
+                                      ? 1
+                                      : sizeScale)
+                                )}
                               </span>
                             )}
 
