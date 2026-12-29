@@ -168,6 +168,10 @@ export function normalizeProduct(raw, extra = {}) {
     isCustomisable: !!product.isCustomisable,
     allowDualColor: !!product.allowDualColor,
     dualColorSurcharge: Number(product.dualColorSurcharge) || 0,
+    defaultColorSurchargeRank:
+      product.defaultColorSurchargeRank != null
+        ? Number(product.defaultColorSurchargeRank)
+        : null,
     // Pairs are stored as FilamentColor ObjectIds — the PDP matches them
     // against each colour's `id` to filter the Primary + Secondary pickers.
     // Can arrive populated ({_id,...}) or as raw ids depending on the route.

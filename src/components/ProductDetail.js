@@ -417,18 +417,21 @@ export default function ProductDetail({ product: p }) {
     };
   }, [p.id, p._id]);
 
-  // 1-based index of the selected size (Small=1, Medium=2, Large=3, …).
-  // Used to scale Special/Radiant colour surcharges with size.
+  // Colour surcharge multiplier based on selected size.
+  // Size names map to fixed ranks: small=1, medium=2, large=3.
+  // For products with no Size option, falls back to product.defaultColorSurchargeRank.
+  const SIZE_RANK = { small: 1, medium: 2, large: 3 };
+
   const sizeScale = useMemo(() => {
     const sizeOpt = (p.options || []).find(
       (o) => o.name?.toLowerCase() === "size"
     );
-    if (!sizeOpt) return 1;
-    const idx = (sizeOpt.values || []).findIndex(
-      (v) => v.value === selected[sizeOpt.name]
-    );
-    return idx >= 0 ? idx + 1 : 1;
-  }, [p.options, selected]);
+    if (!sizeOpt) {
+      return p.defaultColorSurchargeRank ?? 1;
+    }
+    const selectedVal = selected[sizeOpt.name] || "";
+    return SIZE_RANK[selectedVal.toLowerCase()] ?? 1;
+  }, [p.options, p.defaultColorSurchargeRank, selected]);
 
   const chosenValues = useMemo(() => {
     const fromOptions = (p.options || [])
