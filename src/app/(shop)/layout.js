@@ -4,6 +4,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import CartDrawer from "@/components/CartDrawer";
 import CartFly from "@/components/CartFly";
+import FloatingButtons from "@/components/FloatingButtons";
 import { fetchCategories } from "@/lib/catalog";
 
 export default async function ShopLayout({ children }) {
@@ -19,6 +20,7 @@ export default async function ShopLayout({ children }) {
       <Footer />
       <CartDrawer />
       <CartFly />
+      <FloatingButtons />
     </SmoothScroll>
   );
 }

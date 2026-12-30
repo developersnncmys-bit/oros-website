@@ -168,6 +168,7 @@ export function normalizeProduct(raw, extra = {}) {
     isCustomisable: !!product.isCustomisable,
     allowDualColor: !!product.allowDualColor,
     dualColorSurcharge: Number(product.dualColorSurcharge) || 0,
+    lockDualColor: !!product.lockDualColor,
     defaultColorSurchargeRank:
       product.defaultColorSurchargeRank != null
         ? Number(product.defaultColorSurchargeRank)

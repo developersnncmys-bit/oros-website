@@ -450,6 +450,15 @@ export default function ProductDetail({ product: p }) {
       });
     }
 
+    if (dualMode && selectedSecondaryColor) {
+      const familyName = selectedFamily?.name?.toLowerCase() || "";
+      const colorScale = familyName === "pure" ? 1 : sizeScale;
+      fromOptions.push({
+        priceDelta: (selectedSecondaryColor.priceDelta || 0) * colorScale,
+        priceMultiplier: selectedSecondaryColor.priceMultiplier || 1,
+      });
+    }
+
     if (dualMode && p.dualColorSurcharge > 0) {
       fromOptions.push({
         priceDelta: p.dualColorSurcharge,
@@ -458,7 +467,7 @@ export default function ProductDetail({ product: p }) {
     }
 
     return fromOptions;
-  }, [p.options, p.dualColorSurcharge, selected, selectedFilament, dualMode, selectedFamily, sizeScale]);
+  }, [p.options, p.dualColorSurcharge, selected, selectedFilament, dualMode, selectedFamily, sizeScale, selectedSecondaryColor]);
 
   const unit = useMemo(
     () => unitPriceFor(p, qty, chosenValues),
@@ -536,10 +545,12 @@ export default function ProductDetail({ product: p }) {
     });
 
     if (selectedFilament) {
+      const familyName = selectedFamily?.name?.toLowerCase() || "";
+      const colorScale = familyName === "pure" ? 1 : sizeScale;
       list.push({
         name: "Filament",
         value: selectedFilament.name,
-        priceDelta: selectedFilament.priceDelta,
+        priceDelta: (selectedFilament.priceDelta || 0) * colorScale,
         priceMultiplier: selectedFilament.priceMultiplier,
       });
     }
@@ -554,12 +565,22 @@ export default function ProductDetail({ product: p }) {
     }
 
     if (dualMode && selectedSecondaryColor) {
+      const familyName = selectedFamily?.name?.toLowerCase() || "";
+      const colorScale = familyName === "pure" ? 1 : sizeScale;
       list.push({
         name: "Secondary Color",
         value: selectedSecondaryColor.name,
-        priceDelta: p.dualColorSurcharge || 0,
-        priceMultiplier: 1,
+        priceDelta: (selectedSecondaryColor.priceDelta || 0) * colorScale,
+        priceMultiplier: selectedSecondaryColor.priceMultiplier || 1,
       });
+      if (p.dualColorSurcharge > 0) {
+        list.push({
+          name: "Dual Color Surcharge",
+          value: "",
+          priceDelta: p.dualColorSurcharge,
+          priceMultiplier: 1,
+        });
+      }
     }
 
     return list;
@@ -1311,11 +1332,13 @@ export default function ProductDetail({ product: p }) {
                       },
                     ].map((mode) => {
                       const on = colorMode === mode.key;
+                      const disabled = mode.key === "SINGLE" && dualMode && p.lockDualColor;
 
                       return (
                         <button
                           key={mode.key}
                           onClick={() => {
+                            if (disabled) return;
                             setColorMode(mode.key);
 
                             if (mode.key === "SINGLE") {
@@ -1325,10 +1348,13 @@ export default function ProductDetail({ product: p }) {
                             setOptError("");
                           }}
                           aria-pressed={on}
+                          disabled={disabled}
                           className={`flex items-start gap-3 rounded-2xl border-2 p-4 text-left transition-all ${
-                            on
-                              ? "border-ink bg-canvas"
-                              : "border-line hover:border-ink-5"
+                            disabled
+                              ? "cursor-not-allowed border-line opacity-40"
+                              : on
+                                ? "border-ink bg-canvas"
+                                : "border-line hover:border-ink-5"
                           }`}
                         >
                           <span className="flex flex-1 flex-col">
