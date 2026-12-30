@@ -75,6 +75,14 @@ export default function ProductDetail({ product: p }) {
     });
   }, [filamentsList]);
 
+  useEffect(() => {
+    if (baseTypes.length > 0 && !selectedBaseType) {
+      setSelectedBaseType(
+        baseTypes.includes("PLA") ? "PLA" : baseTypes[0]
+      );
+    }
+  }, [baseTypes]);
+
   const filamentsInBase = useMemo(
     () => filamentsList.filter((f) => f.type === selectedBaseType),
     [filamentsList, selectedBaseType]
@@ -1382,7 +1390,7 @@ export default function ProductDetail({ product: p }) {
               )}
 
               {/* Primary colour with admin-defined part name */}
-              {selectedBaseType && selectedFamilyKey && (
+              {selectedBaseType && selectedFamilyKey && (!p.lockDualColor || dualMode) && (
                 <Section
                   sectionRef={registerSection(
                     dualMode ? "primary color" : "color"
