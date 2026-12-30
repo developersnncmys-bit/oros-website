@@ -1330,15 +1330,18 @@ export default function ProductDetail({ product: p }) {
                               )}`
                             : "Different colours for selected parts",
                       },
-                    ].map((mode) => {
+                    ]
+                      .filter(
+                        (mode) =>
+                          !(mode.key === "SINGLE" && p.lockDualColor)
+                      )
+                      .map((mode) => {
                       const on = colorMode === mode.key;
-                      const disabled = mode.key === "SINGLE" && dualMode && p.lockDualColor;
 
                       return (
                         <button
                           key={mode.key}
                           onClick={() => {
-                            if (disabled) return;
                             setColorMode(mode.key);
 
                             if (mode.key === "SINGLE") {
@@ -1348,13 +1351,10 @@ export default function ProductDetail({ product: p }) {
                             setOptError("");
                           }}
                           aria-pressed={on}
-                          disabled={disabled}
                           className={`flex items-start gap-3 rounded-2xl border-2 p-4 text-left transition-all ${
-                            disabled
-                              ? "cursor-not-allowed border-line opacity-40"
-                              : on
-                                ? "border-ink bg-canvas"
-                                : "border-line hover:border-ink-5"
+                            on
+                              ? "border-ink bg-canvas"
+                              : "border-line hover:border-ink-5"
                           }`}
                         >
                           <span className="flex flex-1 flex-col">
