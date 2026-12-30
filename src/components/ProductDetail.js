@@ -497,16 +497,13 @@ export default function ProductDetail({ product: p }) {
 
   const tiers = useMemo(
     () => [
-      { minQty: p.minQty || 1, discountPercent: 0, price: p.price },
+      { minQty: p.minQty || 1, discountPercent: 0, price: unitPriceFor(p, p.minQty || 1, chosenValues) },
       ...(p.bulkTiers || []).map((t) => ({
         ...t,
-        price: Math.round(
-          (Number(p.price) || 0) *
-            (1 - (Number(t.discountPercent) || 0) / 100)
-        ),
+        price: unitPriceFor(p, t.minQty, chosenValues),
       })),
     ],
-    [p]
+    [p, chosenValues]
   );
 
   const tierIndex = tiers.reduce(
